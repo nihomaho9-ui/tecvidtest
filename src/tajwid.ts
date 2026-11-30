@@ -294,7 +294,7 @@ export function createTajwid(host: TajwidHost) {
     const qprobe = enc && al ? (i: number): number => qprobeScore(enc, T, al.start[i], QPROBE as never) : undefined;
     const qmid = enc && al ? (i: number): number => qprobeScore(enc, T, al.start[i], QMID as never) : undefined;
     const issues: Note[] = [];
-    if (onTajwid && al && refAyah) issues.push(...judge(measure(al, at), refAyah, { llr, at, qprobe, qmid, munfasil, bandMode: BAND_MODES }));
+    if (onTajwid && al && refAyah) issues.push(...judge(measure(al, at), refAyah, { llr, at, qprobe, qmid, munfasil, bandMode: BAND_MODES, refFallback: "med" }));
     const table = onTajwid && al ? await waqfTable() : null;
     if (onTajwid && al && table) {
       // wrong stop: a pause mid-ayah where no waqf mark (or Husary's own pause) allows one

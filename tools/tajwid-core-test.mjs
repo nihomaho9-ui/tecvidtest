@@ -90,4 +90,13 @@ const other = (i) => row(i, 'other', 1);
   assert.ok(Math.abs(m.poor - 1 / 6) < 1e-9);
   assert.ok(m.rows[2].r > m.rows[1].r, 'the madd spans more frames than its neighbours');
 }
+// refFallback: a site with no Husary tj row is skipped unless the multi-qari band (n >= 10) can stand in
+{
+  const rows = [other(0), row(1, 'madd4', 1.5), other(2), other(3)];
+  const band = (n) => ({ tj: [], band: [[1, 'madd4', 2.5, 2.8, 3.0, 3.3, 3.6, n]] });
+  assert.equal(judge(M(rows), band(20), { at }).length, 0, 'no fallback by default');
+  assert.equal(judge(M(rows), band(20), { at, refFallback: 'med' }).length, 1, 'band median stands in');
+  assert.equal(judge(M(rows), band(5), { at, refFallback: 'med' }).length, 0, 'too few qaris in the band');
+  assert.equal(judge(M([other(0), row(1, 'madd4', 2.9), other(2), other(3)]), band(20), { at, refFallback: 'med' }).length, 0, 'normal length not flagged');
+}
 console.log('tajwid-core tests ok');

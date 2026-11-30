@@ -209,6 +209,19 @@ function longKeyOf(mode) {
 }
 
 /**
+ * Reference ratio for a site Husary's own reading could not anchor (no `tj` row: his token was poorly aligned or
+ * too short to trust), taken from the multi-qari band (`band`, 30+ murattal qaris) when opt.refFallback names a
+ * band column ("med" | "p10" | "min"). Off unless set; see REF_FALLBACK.
+ */
+function fallbackRatio(R, i, opt) {
+  const key = opt?.refFallback;
+  if (!key) return null;
+  const row = (R?.band || []).find((x) => x[0] === i);
+  if (!row || !(row[7] >= 10)) return null; // need a real band, not a couple of qaris
+  return bandRatio(R, i, key === "median" ? "med" : key);
+}
+
+/**
  * Tajwid issues of one recited ayah.
  * ref = the page JSON ayah ({tj: [[i, kind, husaryRatio]], all?: [[i, kind, r, ok, llr, final]], mt?: {i: f|t|l}}), or a bare tj list.
  * opt.llr(i) = local LLR of token i's error variant (only called for candidates). opt.at = ayah tokens.
@@ -263,7 +276,10 @@ export function judge(m, ref, opt = {}) {
       if (shortKey) {
         const b = bandRatio(R, x.i, shortKey);
         if (b != null) rH = b;
-      } else if (R && !r0) continue;
+      } else if (R && !r0) {
+        rH = fallbackRatio(R, x.i, opt);
+        if (rH == null) continue;
+      }
       if (shortKey && rH == null && R && !r0) continue;
       // Qasr (opt.munfasil === 2): munfasil at 2 counts is a valid reading, so never call it short. No "too long" flag
       // either: the reference reading (Husary) is 4–5 and holds every munfasil longer than qasr allows.
@@ -280,7 +296,10 @@ export function judge(m, ref, opt = {}) {
     if (shortKey) {
       const b = bandRatio(R, x.i, shortKey);
       if (b != null) rH = b;
-    } else if (R && !r0) continue;
+    } else if (R && !r0) {
+      rH = fallbackRatio(R, x.i, opt);
+      if (rH == null) continue;
+    }
     if (shortKey && rH == null && R && !r0) continue;
     const rule = RULES[x.k];
     if (!(x.r < rule.tr)) continue;
