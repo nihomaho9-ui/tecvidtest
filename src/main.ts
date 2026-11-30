@@ -1,3 +1,4 @@
+import { createOmitV2, omitV2Enabled, type OmitV2 } from "./omit-v2";
 import "./tartil.css";
 import { createTajwid } from "./tajwid";
 import { LANGS, applyI18n, getLang, isRtl, onLang, setLang, surahName, surahNameAr, t, type Lang } from "./i18n";
@@ -154,6 +155,10 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
   let micOn = false;
   let loadingModel = false;
   let session: FeedSession | null = null;
+  // Tilawa v2 omission second opinion (src/omit-v2.ts), opt-in.
+  let omitV2: OmitV2 | null = null;
+  let omitV2Loading = false;
+  let ortMod: unknown = null;
   let expectedSurah = 0;
   let retryKey = "";
   let ayahLock = "";
@@ -2002,6 +2007,7 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
       considerLocateFromEngine(surah, ayah, typeof msg.word_index === "number" ? msg.word_index : 0);
       if (locatePhase !== "locked") return;
     }
+    omitV2?.follow(surah, ayah);
     let all: GateVerdict[] = [];
     try {
       all = (session?.zipformer?.verdicts() ?? []) as GateVerdict[];
@@ -2165,6 +2171,7 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
     setProgress(0.02);
     try {
     const ort = await import("onnxruntime-web/wasm");
+    ortMod = ort;
     const core = await import("@tilawa/core");
     const env = ort.env.wasm;
     env.numThreads = 1;
@@ -2734,6 +2741,7 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
       setPageHint();
     }
     micOn = true;
+    startOmitV2();
     seqS = 0;
     seqA = 0;
     seqDone = false;
@@ -2835,6 +2843,7 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
         return;
       }
       const slice = pending.slice(0, chunkSize);
+      omitV2?.push(slice);
       if (pending.length > chunkSize * 2) tj.dropped();
       pending = pending.length > chunkSize * 2 ? pending.slice(pending.length - chunkSize) : pending.slice(chunkSize);
       feeding = true;
@@ -2971,7 +2980,23 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
     }
   }
 
+  function onV2Omit(surah: number, ayah: number, word: number): void {
+    if (retryKey) return;
+    const issue: Issue = { surah, ayah, word, kind: "possible_omission", source: "tilawa-v2" };
+    const near = takeMisses.some((m) => m.s === surah && m.a === ayah && Math.abs(m.w - word) <= 1);
+    if (!near && noteStrike(issue)) remember(issue);
+  }
+  function startOmitV2(): void {
+    if (omitV2 || omitV2Loading || !ortMod || !omitV2Enabled()) return;
+    omitV2Loading = true;
+    createOmitV2(ortMod as never, asset, onV2Omit)
+      .then((x) => { omitV2 = x; }, (e: unknown) => console.warn("tilawa v2 omission check off:", e))
+      .finally(() => { omitV2Loading = false; });
+  }
+
   async function stopMic(): Promise<void> {
+    // The v2 listener's last decisions arrive at its end(); give them a moment before the take is summarised.
+    if (omitV2) await Promise.race([omitV2.end(), new Promise((r) => window.setTimeout(r, 1500))]);
     settleClip(true);
     stopClip();
     if (!micOn && !audioStop) return;
