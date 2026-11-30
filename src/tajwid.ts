@@ -4,7 +4,10 @@ import { CLASSES, ayahTokens, alignAyah, measure, judge, setEquivalence, errorVa
 import QPROBE from "./tajwid-qprobe.json";
 import QMID from "./tajwid-qmid.json";
 import THRESHOLDS_JSON from "./letter-gop-thresholds.json";
-import { buildIndex, scoreAyah, judgeLetterRows, type LetterIndex, type LetterIssue, type LetterThresholds } from "./letter-gop.js";
+// letter-gop.js imports @tilawa/core statically; loading it lazily (after the engine is loaded anyway) keeps the
+// engine out of the first-load chunk.
+import type { LetterIndex, LetterIssue, LetterThresholds } from "./letter-gop.js";
+type LetterGop = typeof import("./letter-gop.js");
 const THRESHOLDS = THRESHOLDS_JSON as LetterThresholds;
 import { t } from "./i18n";
 
@@ -112,6 +115,7 @@ export function createTajwid(host: TajwidHost) {
   let onTajwid = false;
   let onLetters = false;
   let letterIndex: LetterIndex | null = null;
+  let lg: LetterGop | null = null;
   const active = (): boolean => onTajwid || onLetters;
   let munfasil: 2 | 4 = 4; // madd munfasil length the reciter follows: 2 (qasr) or 4–5 counts
   let core: Core | null = null;
@@ -181,7 +185,11 @@ export function createTajwid(host: TajwidHost) {
   function attach(zip: unknown, c: Core, corp: unknown): void {
     core = c;
     setEquivalence(c.TOKENS);
-    letterIndex = buildIndex(c.TOKENS);
+    letterIndex = null;
+    void import("./letter-gop.js").then((m) => {
+      lg = m;
+      if (core === c) letterIndex = m.buildIndex(c.TOKENS);
+    });
     corpus = corp as Corpus;
     const runner = (zip as { runner?: Runner } | null)?.runner;
     if (!runner || runner.__tj) return;
@@ -304,8 +312,8 @@ export function createTajwid(host: TajwidHost) {
       for (const x of stops)
         issues.push({ i: -1, w: x.w, kind: "waqf", sub: x.soft ? "waqf-soft" : "waqf", type: "waqf", r: 1, rRef: null });
     }
-    if (onLetters && al && letterIndex && measure(al, at).poor <= 0.15) {
-      issues.push(...judgeLetterRows(scoreAyah(lp, T, at, al, letterIndex), THRESHOLDS));
+    if (onLetters && al && lg && letterIndex && measure(al, at).poor <= 0.15) {
+      issues.push(...lg.judgeLetterRows(lg.scoreAyah(lp, T, at, al, letterIndex), THRESHOLDS));
     }
     issues.sort((x, y) => x.w - y.w);
     stats.push(performance.now() - t0);
