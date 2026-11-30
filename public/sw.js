@@ -1,4 +1,4 @@
-const SHELL = "tecvid-shell-v34";
+const SHELL = "tecvid-shell-v35";
 const FONTS = "https://mushafuk.online/yazi-fonts/";
 // Replaced at build time with the hashed JS/CSS filenames in dist/assets.
 const ASSETS = "__SHELL_ASSETS__";
