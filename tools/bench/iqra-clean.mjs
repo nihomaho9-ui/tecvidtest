@@ -21,7 +21,18 @@ const [shard, nShard] = (process.env.SHARD || '0/1').split('/').map(Number);
 const { makeSession, runClip } = await import('../recitation-bench/engine.mjs');
 const { applyFront48 } = await import('./front.mjs');
 const list = JSON.parse(fs.readFileSync(DIR + '/quranic_dev.json', 'utf8'));
-const sess = await makeSession(variant); const outF = `${OUT}/${name}.${shard}.jsonl`;
+const V2 = variant.engine === 'v2';
+const sess = V2 ? null : await makeSession(variant);
+const tl = V2 ? await (await import((process.env.TILAWA2 || '/workspace/research/tilawa/packages/tilawa-core') + '/dist/node.js')).createTilawa({ modelDir: `/workspace/models/tilawa-v2/${variant.tier || 'lite'}`, threads: 1 }) : null;
+const corpusW = JSON.parse(fs.readFileSync(new URL('../../public/corpus.json', import.meta.url)));
+async function runV2(pcm, s, a) { // @tilawa/core 2 memorization session over the one ayah; words = locked/ambiguous spans inside it
+  const S = tl.startMemorization({ surah: s, fromAyah: a, toAyah: a }); const ev = []; const t0 = performance.now();
+  for (let i = 0; i < pcm.length; i += 7680) ev.push(...await S.pushAudio(pcm.subarray(i, i + 7680), 16000)); ev.push(...await S.end());
+  const words = {}; for (const e of ev) { const o = e.type === 'position' && e.state !== 'acquiring' && e.state !== 'lost' ? e.observed?.[0] : null; if (!o || o.span.start.ayah !== a || o.span.end.ayah !== a || o.span.start.surah !== s) continue; for (let k = o.span.start.word; k <= o.span.end.word; k++) words[`${s}:${a}:${k - 1}`] = 1; }
+  const last = new Map(); for (const e of ev) if (e.type === 'checker') last.set(e.id, e);
+  const issues = [...last.values()].filter((e) => e.state === 'confirmed').map((e) => ({ s: e.location.surah, a: e.location.ayah, w: e.location.word - 1, kind: e.errorClass }));
+  return { words, issues, wall: performance.now() - t0, dur: pcm.length / 16000 };
+} const outF = `${OUT}/${name}.${shard}.jsonl`;
 const done = new Set(fs.existsSync(outF) ? fs.readFileSync(outF, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l).id) : []);
 for (const [i, x] of list.entries()) {
   if (i % nShard !== shard || done.has(x.id)) continue;
@@ -31,8 +42,8 @@ for (const [i, x] of list.entries()) {
     pcm = await applyFront48(new Float32Array(up.buffer, up.byteOffset, up.byteLength / 4).slice(), variant.front, x.id);
   }
   const padded = new Float32Array(pcm.length + 16000); padded.set(pcm, 8000);
-  const r = await runClip(sess, padded, { surah: x.s, ayah: x.a, ayahEnd: x.a }, true);
-  const total = sess.total(x.s, x.a); const words = Object.keys(r.words).filter((k) => k.startsWith(`${x.s}:${x.a}:`)).length;
+  const r = V2 ? await runV2(padded, x.s, x.a) : await runClip(sess, padded, { surah: x.s, ayah: x.a, ayahEnd: x.a }, true);
+  const total = corpusW.surahs[x.s - 1].ayahs[x.a - 1].w.length; const words = Object.keys(r.words).filter((k) => k.startsWith(`${x.s}:${x.a}:`)).length;
   const hard = r.issues.filter((i) => !i.note && i.kind !== 'app_hold').length;
   fs.appendFileSync(outF, JSON.stringify({ id: x.id, s: x.s, a: x.a, total, words, hard, issues: r.issues, wall: r.wall, dur: r.dur }) + '\n');
 }

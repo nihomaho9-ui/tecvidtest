@@ -10,5 +10,5 @@ fs.mkdirSync('res/'+name,{recursive:true}); const done=new Set(); for(const f of
 cases=cases.filter(c=>!done.has(c.id)); console.log(name,'todo',cases.length);
 // longest first, round-robin
 const W=+nw; const parts=Array.from({length:W},()=>[]); cases.forEach((c,i)=>parts[i%W].push(c));
-await Promise.all(parts.map((p,i)=>new Promise(res=>{fs.writeFileSync(`part-${name}-${i}.json`,JSON.stringify(p)); const ch=spawn('node',[new URL('./worker.mjs',import.meta.url).pathname,`part-${name}-${i}.json`,`res/${name}/w${i}.jsonl`,variant],{stdio:'inherit'}); ch.on('exit',res);})));
+await Promise.all(parts.map((p,i)=>new Promise(res=>{fs.writeFileSync(`part-${name}-${i}.json`,JSON.stringify(p)); const ch=spawn('node',[new URL(process.env.WORKER||'./worker.mjs',import.meta.url).pathname,`part-${name}-${i}.json`,`res/${name}/w${i}.jsonl`,variant],{stdio:'inherit'}); ch.on('exit',res);})));
 console.log('finished',name);
