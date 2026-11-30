@@ -1,0 +1,23 @@
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - name: first-load bundle stays small (engine is lazy)
+        run: |
+          main=$(ls dist/assets/index-*.js)
+          size=$(stat -c %s $main)
+          echo "main chunk $main: $size bytes"
+          test "$size" -lt 330000
