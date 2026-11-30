@@ -21,3 +21,14 @@ The recognizer is [@tilawa/core](https://github.com/yazinsai/tilawa) (MIT code) 
 ## Amiri Quran font
 
 `fonts/AmiriQuran-arabic.woff2` (used for Arabic words in the tajwid card) is Amiri Quran, Copyright 2010-2022 The Amiri Project Authors (https://github.com/aliftype/amiri), licensed under the SIL Open Font License 1.1 — see `fonts/OFL-AmiriQuran.txt`.
+
+## Tilawa v2 listener (optional omission check, `?v2=1`)
+
+- `public/tilawa-v2/lite/model.onnx` (`tilawa-v2-lite-c16-l128-int8@1`, fetched by `tools/fetch-tilawa-v2.mjs`) is by
+  **Tilawa (tilawa.dev)**, released under **CC BY 4.0**. It was trained on tarteel-ai/tlog (CC BY 4.0), the EveryAyah,
+  ikhlas, muaalem-annotated-v3, qdat and quran-recitation-errors sets (MIT), fawazahmed0/quran-audio (CC0),
+  Quran-Ayah-Corpus and Quranic-Recitation-Data (Apache-2.0) and consented tilawa.dev recordings; see
+  `vendor/tilawa-core-2.0.0/NOTICE.md`.
+- `public/tilawa-v2/ref-v3.json` (MIT): Tanzil Uthmani text (tanzil.net, reproduced verbatim) phonemized with
+  quran-transcript (MIT).
+- The engine in `vendor/tilawa-core-2.0.0/` is @tilawa/core 2.0.0 (MIT, github.com/yazinsai/tilawa).
