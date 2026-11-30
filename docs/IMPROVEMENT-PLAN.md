@@ -32,3 +32,25 @@ Ranked by impact ÷ effort. Licences checked on 30 Nov 2026.
 
 Whisper-style models ([tarteel-ai/whisper-base-ar-quran](https://huggingface.co/tarteel-ai/whisper-base-ar-quran), Apache-2.0)
 are not recommended as the main engine: non-streaming, they normalise toward the correct text and hide mistakes.
+
+## Phase 2 results (real audio, 30 Nov – 1 Dec 2026)
+
+Benches (all scripts in `tools/bench`, `tools/recitation-bench`, `tools/bench/py`; data under `/workspace/bench-data`,
+not in the repo): recitation mini set = 252 EveryAyah/quran.com clips (177 min, 4 qaris, synthetic omit/sub/rep/trunc/
+skip/order mistakes); tajwid clean = 451 pro ayahs (106 min); qdat_bench = 159 real learners on 5:109 with human labels
+(dev = id < 8…, test = rest); IqraEval Iqra_train dev = 667 whole-ayah non-pro clips (no labels); noise = DEMAND PCAFETER
+at 10 dB / STRAFFIC at 5 dB, played through the real 48 kHz worklet path.
+
+| Change | Result | Kept? |
+|---|---|---|
+| Windowed-sinc mic resampler | word bench and tajwid within ±1–2 cases of the old worklet, clean and in noise (no regression, no measurable gain) | kept (removes aliasing; tested) |
+| refFallback "med" (multi-qari band where Husary has no ref) | qdat munfasil 0% → 83% dev / 66% test; clean FA unchanged | kept, on |
+| Silero VAD gate | cafe 10 dB: +1 clean false flag, rep 17→9%, sub 66→60% | dropped |
+| RNNoise | 356 ms CPU per s of 48 kHz audio; not finished on tajwid timing | not shipped |
+| muaalem-v3_2 int8 "deep check" | see below: ≈ app on ghunna/ikhfa/munfasil, better qalqala recall but +7/57 false flags | optional, not shipped |
+| Encoder heads (qprobe format, 11 kB each) | big recall gains on qdat test but more learner false flags; trained on one ayah | candidates in /workspace/models/heads, not shipped |
+
+The Tilawa model's PyTorch checkpoint (`Quran-Lab/zipformer_p-arabic-v3`, `.pt` 263 MB) exists but is a gated HF repo
+(needs a logged-in account that accepts the terms). NPL-1.2 allows non-commercial derivatives including fine-tunes
+(share-alike, no charge). @tilawa/core 2.0 (GitHub, not on npm) ships new CC BY 4.0 int8 listeners (lite 24.7 MB) with a
+38-symbol vocab — incompatible with this app's 251-token tajwid pipeline without a port.
