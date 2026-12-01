@@ -2986,6 +2986,22 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
     const near = takeMisses.some((m) => m.s === surah && m.a === ayah && Math.abs(m.w - word) <= 1);
     if (!near && noteStrike(issue)) remember(issue);
   }
+  // v2 left these wrong-word suspicions uncertain. Flag the ones where the main engine's own final verdict for the word
+  // is "wrong" too (two independent models agreeing, neither sure alone). Bench: wrong words street 5 dB 63% -> 80%,
+  // held-out café 66% -> 80%, no new false flags on any set. Also accepting "unsure" verdicts caught more but put
+  // false flags on held-out café takes (docs/IMPROVEMENT-PLAN.md, phase 5).
+  function v2UnsureWrong(v2: OmitV2): void {
+    let all: Verdict[] = [];
+    try {
+      all = session?.zipformer?.verdicts() ?? [];
+    } catch {
+      return;
+    }
+    for (const x of v2.unsure()) {
+      const v = all.find((y) => y.surah === x.surah && y.ayah === x.ayah && y.word === x.word0);
+      if (v?.state === "wrong") onV2Omit(x.surah, x.ayah, x.word0, "possible_substitution");
+    }
+  }
   function startOmitV2(): void {
     if (omitV2 || omitV2Loading || !ortMod || !omitV2Enabled()) return;
     omitV2Loading = true;
@@ -2996,7 +3012,10 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
 
   async function stopMic(): Promise<void> {
     // The v2 listener's last decisions arrive at its end(); give them a moment before the take is summarised.
-    if (omitV2) await Promise.race([omitV2.end(), new Promise((r) => window.setTimeout(r, 1500))]);
+    if (omitV2) {
+      await Promise.race([omitV2.end(), new Promise((r) => window.setTimeout(r, 1500))]);
+      v2UnsureWrong(omitV2);
+    }
     settleClip(true);
     stopClip();
     if (!micOn && !audioStop) return;
