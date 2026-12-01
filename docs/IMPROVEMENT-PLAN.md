@@ -222,3 +222,80 @@ held-out café, so that set is no longer fully untouched for this rule.
   - Per-ayah thresholds: no per-ayah labelled data.
   - mostafanewir70 (241 MB) and ayata (122 MB) as cross-checks: too big to ship, and fastconformer already covers the
     offline arbiter role.
+
+## Phase 6 (Dec 2026): GOP scoring and multi-threaded WASM (branch `grokbot/phase6`)
+
+**Kept: CTC GOP on the v2 listener's own posteriors** (`src/gop.ts`, used by `src/omit-v2.ts`, so only with `?v2=1`).
+`omit-v2` keeps the Tilawa v2 lite `log_probs` (40 ms frames, 38 symbols) for each session, and the time it first
+placed each word. When the session ends, each ayah after the start ayah is force-aligned to its phonemes over a window
+from 2.5 s before its first placed word to 1 s after its last. The Viterbi has garbage states at both ends, so other
+speech in the window does not distort it. A word's GOP is the mean over its phonemes of log P(expected) − max log P(any
+other phoneme) on its aligned frames. A word with GOP < −1, between two neighbours with GOP > 1, becomes a
+`possible_substitution`. There is no new model and no extra download. The cost is one Viterbi per ayah at the end of a
+take: a few ms.
+
+Why the neighbour condition: on clean takes the low-GOP words come in whole bad ayahs (a window that misses the audio,
+or an ayah only partly read), never as one bad word between good ones. On mini, the lowest such clean or non-target
+word scores 1.36. On held-out, a clean word scores 0.66 and a word in a skip take scores −0.32. A threshold of 0 put that
+last word on the list as one new flag in a held-out skip take, so the threshold is −1. That choice was made after seeing
+held-out, so held-out is not fully untouched for it.
+
+Wrong-word detection % on top of phase 5. False flags on clean and restarted takes are unchanged everywhere, as are
+extra flags in error takes:
+
+| set | phase 5 | + GOP |
+|---|---|---|
+| mini | 85.7 | **88.6** |
+| mini café 10 dB | 71.4 | **82.9** |
+| mini street 5 dB | 80.0 | **82.9** |
+| held-out | 77.1 | 77.1 |
+| held-out café | 80.0 | **82.9** |
+
+Omissions on held-out café rose from 85.7 to 88.6 (a dropped word also scores low). Repeats, cut-off ayahs, skips and
+order are unchanged.
+
+Checks:
+- `tools/gop-test.mjs` checks `src/gop.ts` against the numpy reference scorer (`tools/bench/gop/gop.py`) on 5,007 words
+  of real posteriors: max difference 0.0005, and 8 words differ by a float tie at a word edge.
+- `tools/bench/gop/addgop-js.mjs` gives the same table with the app's own code.
+- `tools/omit-v2-test.mjs` runs onnxruntime-web end to end: wrong words caught 2/6 → 3/6, still 0 flags on 8
+  clean/restarted takes.
+
+**Kept (opt-in): multi-threaded WASM, `?mt=1`** (sticky; `?mt=0` turns it off). This is `src/threads.ts`.
+- GitHub Pages cannot send COOP/COEP, so `public/sw.js` (v39) adds them to same-origin responses once the page asks.
+  This is the coi-serviceworker approach (MIT). It uses COEP `credentialless`, so the CORS fonts from mushafuk.online
+  still load. The page reloads once to become isolated.
+- onnxruntime-web then gets min(4, cores − 1) threads. Browsers that cannot isolate (Safari has no credentialless)
+  stay at 1 thread. The guard is one reload per tab.
+- Headless Chrome, 8-core box, ms per streaming chunk:
+
+  | model | 1 thread | 2 threads | 4 threads |
+  |---|---|---|---|
+  | app | 57.7 | 37.8 | 31.8 (1.8× faster) |
+  | v2 lite | 23.4 | 17.8 | 14.9 (1.6× faster) |
+
+- It is the same model with the same outputs, so detection is unchanged.
+- `tools/bench/browser/coi-test.mjs` checked it on the built app, served without the headers:
+  - after one reload the page is `crossOriginIsolated`;
+  - it renders and the fonts load;
+  - the mic starts with a fake device;
+  - the app model and v2 load, with 3 pthread workers beside the proxy worker.
+- It stays opt-in because it is untested on real phones (memory, battery, and iOS behaviour).
+
+**Tried and dropped:**
+- WebGPU (onnxruntime-web 1.31.1, headless Chrome on SwiftShader): both models fail at an `Expand` node ("shape to be
+  broadcastable") in the WebGPU EP. Not usable without re-exporting the graphs.
+- GOP threshold 0 (or −0.5): one or two more wrong words on held-out and street, but the margin to clean held-out words
+  is 0.2–0.7, and threshold 0 added a flag in a held-out skip take.
+- Raw GOP with no neighbour condition: clean and wrong words overlap completely, because of whole-ayah failures.
+
+**Searched, not adopted (licences checked):**
+- HisnLabs/tajweed-v2: Apache-2.0 card, 20.6M params, 23 MB int8 ONNX, Whisper-base encoder with phoneme and sifat CTC
+  heads. The best phone-sized candidate. It is distilled from obadx/muaalem-model-v3_2, which is now under the Quran
+  Muaalem License (QML: Apache-2.0 plus an AI notice, a ban on ads, and a free-access path). It is not streaming (Whisper
+  windows) and needs its own phoneme set and aligner. Next candidate to bench as an offline arbiter.
+- ArabicNLP 2026, "Real-Time Quranic Recitation Assessment on Mobile Devices": w2v-BERT pruned to 24.5M params, 36 MB
+  int8, RTF 0.225 on Android. The weights are not released.
+- Iqra'Eval.2 (Interspeech 2026, QuranMB.v2): best F1 0.72 (two-stage plus ensemble). Its data is CC BY-NC, so it can
+  only be used for evaluation.
+- Muno459 GOP consensus (NPL) and Quran-Lab TajweedFormer V4 (Quran-Lab SDK terms): ideas only, not used.
