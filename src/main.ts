@@ -1,4 +1,5 @@
 import { createOmitV2, omitV2Enabled, type OmitV2, type V2Kind } from "./omit-v2";
+import { ortThreads, syncCoi } from "./threads";
 import "./tartil.css";
 import { createTajwid } from "./tajwid";
 import { LANGS, applyI18n, getLang, isRtl, onLang, setLang, surahName, surahNameAr, t, type Lang } from "./i18n";
@@ -2174,7 +2175,7 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
     ortMod = ort;
     const core = await import("@tilawa/core");
     const env = ort.env.wasm;
-    env.numThreads = 1;
+    env.numThreads = ortThreads();
     env.proxy = true;
     env.wasmPaths = new URL(asset("ort/"), window.location.href).href;
     const got = { model: 0, wasm: 0, corpus: 0 };
@@ -3994,6 +3995,7 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
   if ("serviceWorker" in navigator && !__TASHEEH_NATIVE__) {
     const sw = asset("sw.js");
     void navigator.serviceWorker.register(sw).catch(() => undefined);
+    void navigator.serviceWorker.ready.then((r) => syncCoi(r.active)).catch(() => undefined);
   }
 
   return () => {
