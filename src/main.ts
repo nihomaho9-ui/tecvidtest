@@ -1,5 +1,7 @@
 import { createOmitV2, omitV2Enabled, setOmitV2Enabled, type OmitV2, type V2Kind } from "./omit-v2";
 import { mtWanted, ortThreads, setMtWanted, syncCoi } from "./threads";
+import { goalOf, heatCells, setGoal, streak, writeWeek, type WeekMap } from "./progress";
+import { loadLatin } from "./translit";
 import "./tartil.css";
 import { createTajwid } from "./tajwid";
 import { LANGS, applyI18n, getLang, isRtl, onLang, setLang, surahName, surahNameAr, t, type Lang } from "./i18n";
@@ -219,6 +221,8 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
           <div class="t-row"><span class="t-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M8 7a3 3 0 0 0-3 3 3 3 0 0 0 0 4 3 3 0 0 0 3 3M16 7a3 3 0 0 1 3 3 3 3 0 0 1 0 4 3 3 0 0 1-3 3M8 7a2 2 0 0 1 4-1M16 7a2 2 0 0 0-4-1"/></svg></span><span class="t-lbl"><span data-i18n="hifz"></span><small data-i18n="hifz.sub"></small></span><button type="button" class="t-switch t-hifzsw" role="switch" aria-checked="false" data-i18n-aria="hifz"></button></div>
           <div class="t-row"><span class="t-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l7 6-7 6zM13 6l7 6-7 6z"/></svg></span><span class="t-lbl" data-i18n="speed"></span><div class="t-seg" data-set="speed"><button type="button" data-v="orta" aria-pressed="false" data-i18n="speed.orta"></button><button type="button" data-v="tez" aria-pressed="false" data-i18n="speed.tez"></button></div></div>
           <div class="t-row"><span class="t-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1.2-1-1.4-1-2.4 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4-4-7.5-9-7.5z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="14.5" cy="7.5" r="1"/></svg></span><span class="t-lbl" data-i18n="theme"></span><div class="t-seg t-swatches" data-set="theme"><button type="button" data-v="cream" aria-pressed="false" data-i18n-aria="theme.cream" data-i18n-title="theme.cream"></button><button type="button" data-v="white" aria-pressed="false" data-i18n-aria="theme.white" data-i18n-title="theme.white"></button><button type="button" data-v="black" aria-pressed="false" data-i18n-aria="theme.black" data-i18n-title="theme.black"></button></div></div>
+          <div class="t-row"><span class="t-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17h16M7 17V7m5 10V4m5 13v-6"/></svg></span><span class="t-lbl"><span data-i18n="goal"></span><small data-i18n="goal.sub"></small></span><div class="t-seg" data-set="goal"><button type="button" data-v="3" aria-pressed="false">3</button><button type="button" data-v="5" aria-pressed="false">5</button><button type="button" data-v="10" aria-pressed="false">10</button><button type="button" data-v="20" aria-pressed="false">20</button></div></div>
+          <div class="t-row"><span class="t-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><text x="12" y="16" text-anchor="middle" font-size="11" font-family="system-ui" fill="currentColor">r</text><path d="M5 5h14v14H5z" fill="none"/></svg></span><span class="t-lbl"><span data-i18n="tr"></span><small data-i18n="tr.sub"></small></span><button type="button" class="t-switch t-trsw" role="switch" aria-checked="false" data-i18n-aria="tr"></button></div>
         </div>
         <div class="t-sec" data-i18n="set.secMore"></div>
         <div class="t-card t-acts">
@@ -309,6 +313,11 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
           <div class="t-home-cap" data-i18n="home.start"></div>
         </div>
         <p class="t-home-stats"></p>
+        <div class="t-home-prog">
+          <div class="t-home-streak"></div>
+          <div class="t-home-goal"></div>
+          <div class="t-heat" hidden role="img"></div>
+        </div>
         <button type="button" class="t-home-link t-home-tour" data-i18n="tour.replay"></button>
       </div>
     </section>
@@ -913,6 +922,50 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
   mtSwitch.addEventListener("click", () => applyMt(!mtWanted()));
   v2Switch.setAttribute("aria-checked", omitV2Enabled() ? "true" : "false");
   mtSwitch.setAttribute("aria-checked", mtWanted() ? "true" : "false");
+  const trSwitch = need<HTMLButtonElement>(".t-trsw");
+  let latin: Map<string, string> | null = null;
+  let latinWait: Promise<Map<string, string>> | null = null;
+  const translitOn = (): boolean => {
+    try { return localStorage.getItem("tartil.tr") === "1"; } catch { return false; }
+  };
+  const ensureLatin = (): Promise<Map<string, string>> => {
+    if (latin) return Promise.resolve(latin);
+    if (!latinWait) {
+      latinWait = loadLatin(asset("corpus.json")).then((m) => { latin = m; return m; }).catch((e) => { latinWait = null; throw e; });
+    }
+    return latinWait;
+  };
+  const paintLatin = (): void => {
+    pageEl.querySelectorAll<HTMLElement>(".w .tr").forEach((el) => el.remove());
+    if (!translitOn() || !latin) return;
+    pageEl.querySelectorAll<HTMLElement>(".w[data-k]").forEach((el) => {
+      if (el.classList.contains("num")) return;
+      const text = latin!.get(el.dataset.k || "");
+      if (!text) return;
+      const cap = document.createElement("span");
+      cap.className = "tr";
+      cap.lang = "en";
+      cap.dir = "ltr";
+      cap.textContent = text;
+      el.appendChild(cap);
+    });
+  };
+  const applyTranslit = (on: boolean) => {
+    try { localStorage.setItem("tartil.tr", on ? "1" : "0"); } catch { /* quota */ }
+    root.classList.toggle("tr", on);
+    trSwitch.setAttribute("aria-checked", on ? "true" : "false");
+    if (on) void ensureLatin().then(() => paintLatin());
+    else paintLatin();
+  };
+  trSwitch.addEventListener("click", () => applyTranslit(!translitOn()));
+  applyTranslit(translitOn());
+  const applyGoal = (n: number) => {
+    setGoal(n);
+    setSeg("goal", String(goalOf()));
+    paintToday();
+    paintHome();
+  };
+  setSeg("goal", String(goalOf()));
   setSheet.addEventListener("click", (e) => {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>(".t-seg button");
     const group = btn?.closest<HTMLElement>(".t-seg")?.dataset.set;
@@ -923,6 +976,7 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
     else if (group === "hifz") applyHifz(v === "1");
     else if (group === "speed") applyPace(v === "tez" ? "tez" : "orta");
     else if (group === "theme" && (v === "cream" || v === "white" || v === "black")) applyTheme(v);
+    else if (group === "goal" && (v === "3" || v === "5" || v === "10" || v === "20")) applyGoal(Number(v));
   });
   // Microphone choice: "" = automatic (the browser's default input), else a deviceId. Picked in its own sheet.
   let micChoice = "";
@@ -1296,8 +1350,18 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
       });
       return el;
     };
-    todayEl.replaceChildren(pill("pill.today"), pill("pill.err", true), pill("pill.week"));
-    todayEl.setAttribute("aria-label", t("today", v));
+    const sk = streak(readWeek());
+    const streakEl = document.createElement("span");
+    streakEl.className = "t-pill";
+    const sdot = document.createElement("i");
+    sdot.setAttribute("aria-hidden", "true");
+    streakEl.appendChild(sdot);
+    streakEl.append(t("streak") + ": ");
+    const sb = document.createElement("b");
+    sb.textContent = String(sk);
+    streakEl.appendChild(sb);
+    todayEl.replaceChildren(pill("pill.today"), pill("pill.err", true), pill("pill.week"), streakEl);
+    todayEl.setAttribute("aria-label", t("today", v) + " · " + t("streak.n", { n: sk }));
   }
   function weekKey(offset = 0): string {
     const n = new Date();
@@ -1331,16 +1395,7 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
     if (kind === "ayah" && ayahKey && !row.ayahs.includes(ayahKey)) row.ayahs.push(ayahKey);
     if (kind === "error") row.errors = (row.errors ?? 0) + 1;
     week[key] = row;
-    const keep: Record<string, { ayahs?: string[]; errors?: number }> = {};
-    for (let i = 0; i < 7; i += 1) {
-      const day = weekKey(i);
-      if (week[day]) keep[day] = week[day];
-    }
-    try {
-      localStorage.setItem("tartil.week", JSON.stringify(keep));
-    } catch {
-      /* ignore quota */
-    }
+    writeWeek(week as WeekMap);
   }
   function noteAyah(surah: number, ayah: number): void {
     const key = `${surah}:${ayah}`;
@@ -1353,6 +1408,7 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
       /* ignore quota */
     }
     paintToday();
+    if (typeof paintHome === "function") try { paintHome(); } catch { /* home not mounted yet */ }
   }
   paintToday();
 
@@ -1691,6 +1747,7 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
       void loadPageFile(n - 1).catch(() => undefined);
     }
     paintTurns();
+    paintLatin();
     precacheUrls([
       asset(`pg/${n}.json`),
       ...(n > 1 ? [asset(`pg/${n - 1}.json`)] : []),
@@ -3775,6 +3832,9 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
   const indexBox = need<HTMLElement>(".t-index");
   const homeContSub = need<HTMLElement>(".t-home-contsub");
   const homeStats = need<HTMLElement>(".t-home-stats");
+  const homeStreak = need<HTMLElement>(".t-home-streak");
+  const homeGoal = need<HTMLElement>(".t-home-goal");
+  const homeHeat = need<HTMLElement>(".t-heat");
   const homeLangSel = need<HTMLSelectElement>(".t-home-langsel");
   const homeLangK = need<HTMLElement>(".t-home-lang-k");
   const ixList = need<HTMLElement>(".t-ix-list");
@@ -3822,6 +3882,23 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
     const p = lastRead();
     homeContSub.textContent = pageOf.size ? t("home.contSub", { s: surahName(surahOnPage(p)), p: num(p) }) : "";
     homeStats.textContent = todayEl.getAttribute("aria-label") || "";
+    const week = readWeek();
+    const sk = streak(week);
+    homeStreak.textContent = sk ? t("streak") + ": " + t("streak.n", { n: sk }) : t("streak.none");
+    const g = goalOf();
+    const todayN = dayAyahs.size;
+    homeGoal.textContent = t("goal") + ": " + t("goal.n", { d: todayN, g });
+    homeGoal.style.setProperty("--t-goal", String(Math.min(1, g ? todayN / g : 0)));
+    const cells = heatCells(week);
+    homeHeat.replaceChildren();
+    homeHeat.hidden = false;
+    homeHeat.setAttribute("aria-label", t("heat"));
+    for (const c of cells) {
+      const b = document.createElement("i");
+      b.dataset.lv = String(c.level);
+      b.title = `${c.d}: ${c.n}`;
+      homeHeat.appendChild(b);
+    }
     homeLangSel.value = getLang();
     homeLangK.textContent = getLang().toUpperCase();
     ixLast.textContent = pageOf.size ? t("idx.last", { s: surahName(surahOnPage(p)), p: num(p) }) : "";

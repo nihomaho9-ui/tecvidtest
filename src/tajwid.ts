@@ -86,6 +86,22 @@ function explain(x: Note, w = ""): string {
   return t("tj.ikhfa", vars);
 }
 
+function shortLabel(x: Note): string {
+  if (x.kind === "letter") {
+    if (x.sub === "qalqala") return t("tj.label.qalqala");
+    if (x.sub === "ghunna") return t("tj.label.letterGhunna");
+    if (x.sub === "ikhfa") return t("tj.label.letterIkhfa");
+    if (x.sub === "extra-ghunna") return t("tj.label.extraGhunna");
+    return t("tj.label.letter");
+  }
+  if (x.kind === "waqf") return t(x.sub === "waqf-soft" ? "tj.label.waqfSoft" : "tj.label.waqf");
+  if (x.type === "long") return t("tj.label.long");
+  if (x.kind === "madd") return t("tj.label.madd");
+  if (x.kind === "qalqala" || x.sub === "qalqala-mid") return t("tj.label.qalqala");
+  if (x.kind === "ghunna") return t("tj.label.ghunna");
+  return t("tj.label.ikhfa");
+}
+
 function appendExplain(el: HTMLElement, x: Note & { text: string }): void {
   const bits = explain(x, WORD_MARK).split(WORD_MARK);
   bits.forEach((bit, i) => {
@@ -339,7 +355,9 @@ export function createTajwid(host: TajwidHost) {
     host.sheet.querySelectorAll<HTMLElement>(".w.tj").forEach((el) => {
       el.classList.remove("tj");
       el.removeAttribute("data-tjn");
+      el.removeAttribute("title");
       el.style.removeProperty("--tjc");
+      el.querySelectorAll(".tj-cap").forEach((c) => c.remove());
     });
     for (const list of found.values()) {
       list.forEach((x, n) => {
@@ -348,6 +366,13 @@ export function createTajwid(host: TajwidHost) {
         el.classList.add("tj");
         el.dataset.tjn = String(n + 1);
         el.style.setProperty("--tjc", COLOR[x.kind]);
+        const note = x as Note & { text?: string; r?: number };
+        const full = explain(note, note.text || "");
+        if (full) el.title = full.replace(/\s+/g, " ").trim();
+        const cap = document.createElement("span");
+        cap.className = "tj-cap";
+        cap.textContent = shortLabel(note);
+        el.appendChild(cap);
       });
     }
     const total = [...found.values()].reduce((n, l) => n + l.length, 0);
@@ -415,7 +440,7 @@ export function createTajwid(host: TajwidHost) {
     hn.textContent = t("tj.count", { n: list.length });
     const nav = document.createElement("span");
     nav.className = "tj-nav";
-    const mk = (cls: string, label: string, txt: string, step: number) => {
+    const mk = (cls: string, label: "tj.prev" | "tj.next", txt: string, step: number) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = cls;
