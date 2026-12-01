@@ -23,6 +23,8 @@ for (const c of cases) {
     const conf = new Map(); for (const e of ev) if (e.type === 'checker') conf.set(e.id, e);
     const issues = [...conf.values()].filter((e) => e.state === 'confirmed').map((e) => ({ s: e.location.surah, a: e.location.ayah, w: e.location.word - 1, kind: KIND[e.errorClass] || e.errorClass, t: e.timeMs / 1000 }));
     sess.dispose?.();
-    fs.appendFileSync(outF, JSON.stringify({ id: c.id, issues, words, trace, engineWords: Object.keys(words).length, wall, maxFeed, dur: pcm.length / 16000 }) + '\n');
+    const cands = [...conf.values()].filter((e) => e.state !== 'confirmed').map((e) => ({ s: e.location.surah, a: e.location.ayah, w: e.location.word - 1, kind: KIND[e.errorClass] || e.errorClass, state: e.state, conf: Math.round(e.confidence * 1000) / 1000 }));
+    for (const [k, e] of conf) { const x = issues.find((i) => i.s === e.location.surah && i.a === e.location.ayah && i.w === e.location.word - 1); if (x && e.state === 'confirmed') x.conf = Math.round(e.confidence * 1000) / 1000; void k; }
+    fs.appendFileSync(outF, JSON.stringify({ id: c.id, issues, cands, words, trace, engineWords: Object.keys(words).length, wall, maxFeed, dur: pcm.length / 16000 }) + '\n');
   } catch (e) { fs.appendFileSync(outF, JSON.stringify({ id: c.id, err: String(e) }) + '\n'); }
 }
