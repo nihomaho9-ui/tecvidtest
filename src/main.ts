@@ -1,4 +1,4 @@
-import { createOmitV2, omitV2Enabled, type OmitV2 } from "./omit-v2";
+import { createOmitV2, omitV2Enabled, type OmitV2, type V2Kind } from "./omit-v2";
 import "./tartil.css";
 import { createTajwid } from "./tajwid";
 import { LANGS, applyI18n, getLang, isRtl, onLang, setLang, surahName, surahNameAr, t, type Lang } from "./i18n";
@@ -2980,9 +2980,9 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
     }
   }
 
-  function onV2Omit(surah: number, ayah: number, word: number): void {
+  function onV2Omit(surah: number, ayah: number, word: number, kind: V2Kind): void {
     if (retryKey) return;
-    const issue: Issue = { surah, ayah, word, kind: "possible_omission", source: "tilawa-v2" };
+    const issue: Issue = { surah, ayah, word, kind, source: "tilawa-v2" };
     const near = takeMisses.some((m) => m.s === surah && m.a === ayah && Math.abs(m.w - word) <= 1);
     if (!near && noteStrike(issue)) remember(issue);
   }
