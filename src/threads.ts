@@ -14,6 +14,11 @@ export function mtWanted(): boolean {
   }
 }
 
+/** Persist the multi-thread toggle (settings UI). Query ?mt=1|0 still wins on the next load. */
+export function setMtWanted(on: boolean): void {
+  try { localStorage.setItem(KEY, on ? "1" : "0"); } catch { /* quota */ }
+}
+
 /** Threads for onnxruntime-web: up to 4, leaving a core for audio and UI; 1 unless the page is isolated. */
 export function ortThreads(): number {
   if (!mtWanted() || !(globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated) return 1;
