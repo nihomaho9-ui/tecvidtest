@@ -299,3 +299,28 @@ Checks:
 - Iqra'Eval.2 (Interspeech 2026, QuranMB.v2): best F1 0.72 (two-stage plus ensemble). Its data is CC BY-NC, so it can
   only be used for evaluation.
 - Muno459 GOP consensus (NPL) and Quran-Lab TajweedFormer V4 (Quran-Lab SDK terms): ideas only, not used.
+
+## Phase 7 (2 Dec 2026): research pass and settings for the phase 5–6 flags (branch `grokbot/phase7`)
+
+PRs #1–#5 were still open and unmerged. This pass looked for new open models and datasets (no NC or NPL), gaps in the
+current code, and what competing Play Store apps offer. Nothing new was adopted into the recogniser: the measured
+gains from phases 5 and 6 are still behind `?v2=1` and `?mt=1`, which almost no user will type.
+
+**Kept: settings toggles for the second opinion and for faster recognition.** Both already persisted in localStorage;
+they now have a switch in the Recognition sheet, in all 13 UI languages. `?v2=` and `?mt=` still override on load.
+Turning the second opinion on starts Tilawa v2 (about 33 MB, fetched once). Turning faster recognition on or off
+reloads once so the service worker can isolate (or stop isolating) the page. Detection numbers are unchanged: they are
+the phase 6 numbers, now reachable without a hidden URL.
+
+A home-screen shortcut ("Oxumağa başla") was added to the web-app manifest.
+
+**Tried earlier, not repeated:** a VAD gate on café-noise takes (`res/curcafe10vad`) cut omission detection from 91.4%
+to 48.6% and added a false flag. RNNoise was only smoked on 5 clips.
+
+**Looked at, not adopted:**
+- HisnLabs/tajweed-v2 as a live tajweed engine: already weaker overall than the app on qdat (phase 3), and distilled
+  from muaalem, now under QML.
+- New verse/word audio sets (zaibihassan/Quranic-Recitation-Data, Apache-2.0 card; dev-ahmedhany/quran-wbw-audio, CC0):
+  useful later for training a small model, not for a CPU-only change today.
+- Quran-Lab MFA Hafs (Apache-2.0): forced alignment only, not a live checker. Other Quran-Lab models stay NPL.
+- Silero VAD, enabling v2 by default (an extra 33 MB download), WebGPU (still broken in ort-web 1.31.1).
