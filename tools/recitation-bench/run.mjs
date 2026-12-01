@@ -6,6 +6,7 @@ const H=(c)=>[...c.r+c.s+':'+c.b].reduce((a,ch)=>(a*31+ch.charCodeAt(0))%1000,0)
 if(subset==='dev') cases=cases.filter(c=>H(c)%3===0);
 if(subset==='held') cases=cases.filter(c=>H(c)%3!==0);
 if(subset==='mini') cases=cases.filter(c=>H(c)%9===0); // a third of dev, for quick A/B
+if(subset==='heldmini') cases=cases.filter(c=>H(c)%9===1); // same size as mini, from the held-out two thirds
 fs.mkdirSync('res/'+name,{recursive:true}); const done=new Set(); for(const f of fs.readdirSync('res/'+name)) for(const l of fs.readFileSync('res/'+name+'/'+f,'utf8').split('\n')) if(l) done.add(JSON.parse(l).id);
 cases=cases.filter(c=>!done.has(c.id)); console.log(name,'todo',cases.length);
 // longest first, round-robin
