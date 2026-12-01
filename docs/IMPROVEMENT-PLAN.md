@@ -109,3 +109,62 @@ Leakage: v2 was trained on qdat and EveryAyah, and Hisn chose checkpoints on qda
 Not done: porting the 251-token tajweed pipeline onto the v2 38-token vocabulary. It needs new Husary/band references
 and features, so it is a separate project. v2 also stays off by default until it is tested on a real phone.
 `NOTICE.md` carries the CC BY credit "Tilawa (tilawa.dev)".
+
+## Phase 4 (Dec 2026): more from the v2 listener; other open models (branch `grokbot/phase4`)
+
+The same 252-clip mini set was used, plus a **new held-out set of 262 clips** (`run.mjs … heldmini`, never used for
+tuning). Both go through the phone path. Numbers are detection %; false flags are hard flags on clean or restarted takes.
+
+**Kept, opt-in with `?v2=1`.** v2 now also reports:
+
+- confirmed `wrong_word` as `possible_substitution`;
+- a *repeat* note (`possible_repetition`) when its locked position steps back exactly one word inside an ayah, at least
+  0.2 s after the last position and not straight after another backward step. A chain of backward steps is a relock,
+  not a repeat. The rule was tuned on the mini set and checked on the held-out set.
+
+| set | metric | app | + v2 omissions (phase 3) | + wrong words + repeats (phase 4) |
+|---|---|---|---|---|
+| mini | false flags clean / restart | 0 / 2 | 0 / 2 | **0 / 2**, 0 repeat notes on clean takes |
+| mini | omit / sub / rep / trunc | 51.4 / 65.7 / 17.1 / 71.4 | 91.4 / 65.7 / 17.1 / 82.9 | **91.4 / 82.9 / 62.9 / 82.9** |
+| mini, café 10 dB | omit / sub / rep / trunc | 51.4 / 65.7 / 17.1 / 68.6 | 91.4 / 65.7 / 17.1 / 80.0 | **91.4 / 68.6 / 60.0 / 80.0**, false flags 0 / 0 |
+| mini, street 5 dB | omit / sub / rep / trunc | 57.1 / 60.0 / 20.0 / 68.6 | 91.4 / 60.0 / 20.0 / 80.0 | **91.4 / 62.9 / 60.0 / 80.0**, false flags unchanged (0 / 3) |
+| held-out | false flags clean / restart | 0 / 1 | 0 / 1 | **0 / 1** (repeat notes: 0 on clean takes, 3 → 4 on restarts) |
+| held-out | omit / sub / rep / trunc | 68.6 / 45.7 / 8.6 / 65.7 | 88.6 / 48.6 / 8.6 / 74.3 | **88.6 / 77.1 / 57.1 / 74.3** |
+| held-out, café 10 dB | omit / sub / rep / trunc | 65.7 / 51.4 / 11.4 / 65.7 | – | **85.7 / 65.7 / 54.3 / 74.3**, false flags 0 / 2 (unchanged) |
+
+Skip (96%) and order (92–96%) are unchanged everywhere. The cost is the phase-3 v2 lite cost; nothing new runs.
+
+**Caveat on learners.** On the IqraEval learner clips, which are single ayahs with no word labels, v2 `wrong_word`
+fires on 9 words in 7 clips the app does not flag. The independent letters-only ASR below hears the expected letters in
+10 of the 12 v2 flags. These are vowel-level mispronunciations (IqraEval is built around them) or false flags. In the
+app the first ayah of a take is never judged, so single-ayah use does not show them. A labelled learner set is needed
+before turning v2 on by default.
+
+**Tried and dropped:**
+
+- **Abdou/quran-asr-small** (MIT; 33M params, 36 MB int8 offline CTC through sherpa-onnx, letters only, very fast at
+  about 190× realtime per core natively). Used as an independent word checker: transcribe the take split at pauses,
+  then align it to the passage (`tools/bench/abdou`). On clean audio it reaches omit 80%, sub 83% and rep notes 51%,
+  but raises false flags on 13% of clean takes. In noise this rises to 59% (café) and 63% (street) of clean takes.
+  Its repeat notes added to the kept stack give rep 46% with 1 note on a clean take, worse than v2's trace. Its
+  training data also includes 21 h of IqraEval (CC BY-NC), so it is excluded under the no-non-commercial rule. It is
+  kept as an evaluation-only arbiter.
+- **Hisn qalqala add-on** (Apache-2.0). Recall on qdat is 27/31 against the app's 22/31, but it adds false alarms on
+  pro reciters: 3/91 qalqala sites on clean audio and 8/91 in café noise, against the app's 0 and 1.
+- v2 `skipped` events (no gain over the app's 96%) and a two-word back-step for repeats (5 notes on clean takes).
+
+**Licences reviewed (new candidates):**
+
+- **Usable:**
+  - mrmuminov/quran-fastconformer-ctc-ar (CC BY 4.0; 174 MB int8; pro reciters only).
+  - mostafanewir70/quran-recitation-ctc-onnx (Apache-2.0; wav2vec2-large q4, 241 MB).
+  - jodijhouranda/ayata-quran-ctc-v3 (Apache-2.0; 122 MB; no data card).
+  - obadx/recitation-segmenter-v2 (MIT; pause and waqf segmenter).
+  - Hisnlabs/tajweed-v2 and its ggml/ONNX mirrors (Apache-2.0).
+- **Rejected:**
+  - yousifgamalo/quran-asr-onnx and quranic-orgz (CC BY-NC).
+  - Muno459/* (NPL-1.1) and Quran-Lab/* (NPL-1.3).
+  - Repos with no stated licence (ayata-tajweed-multilevel, tilawi-quran-asr-onnx, …).
+  - Abdou/quran-asr-small: MIT, but trained partly on CC BY-NC data.
+
+Mirrors such as michkat-tilawa-v1 and zikrhub-recitation-tilawa are copies of Tilawa v1 assets.
