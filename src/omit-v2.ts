@@ -5,9 +5,12 @@
 //   - its position stepping back exactly one word inside an ayah -> "possible_repetition" (repeats 17% -> 63%)
 //   - an *uncertain* wrong_word, kept for the end of the take: unsure() lists them, and main.ts flags those where the
 //     main engine's own final verdict for the word is "wrong" too (wrong words, street noise 63% -> 80%)
+//   - at the end of each session, a CTC GOP check on its own posteriors (src/gop.ts) -> "possible_substitution"
+//     (wrong words café 10 dB 71% -> 83%)
 // with no extra flag on clean or restarted takes (docs/IMPROVEMENT-PLAN.md, phase 3 and 4).
 // Off unless enabled (?v2=1, sticky; ?v2=0 turns it off).
 import type { Engine, EngineEvent, TilawaSession } from "../vendor/tilawa-core-2.0.0/dist/index.js";
+import { gopFlags, type GopAyah } from "./gop.ts";
 
 type OrtLike = { InferenceSession: { create(model: Uint8Array, opts?: unknown): Promise<unknown> } };
 export type V2Kind = "possible_omission" | "possible_substitution" | "possible_repetition";
@@ -65,10 +68,31 @@ export async function createOmitV2(ort: OrtLike, asset: (p: string) => string, o
   ]);
   const dec = new TextDecoder();
   const manifest = JSON.parse(dec.decode(manifestBuf));
-  const backend = await core.ortBackend(ort as never, new Uint8Array(model), "onnxruntime-web/wasm", { executionProviders: ["wasm"] });
-  const refJson = JSON.parse(dec.decode(refBuf)) as { ayahs: { s: number; a: number }[] };
+  type Out = Record<string, { data: unknown; dims?: readonly number[] }>;
+  const raw = (await core.ortBackend(ort as never, new Uint8Array(model), "onnxruntime-web/wasm", { executionProviders: ["wasm"] })) as unknown as { run(f: unknown): Promise<Out> };
+  // Keep the listener's per-frame log_probs for the GOP check. Runs while an old session is still closing cannot be
+  // told apart from the new session's, so a session that saw any is not GOP-checked.
+  const V = 38;
+  type Cap = { lp: Float32Array[]; n: number; ok: boolean };
+  let cap: Cap | null = null, closingCap: Cap | null = null, closing = 0;
+  const backend = { ...raw, run: async (f: unknown) => {
+    const o = await raw.run(f);
+    const d = o.log_probs?.data;
+    if (d instanceof Float32Array) {
+      if (cap && closing) cap.ok = false;
+      const c = cap ?? closingCap;
+      if (c && c.n < 25 * 60 * 20 * V) { c.lp.push(Float32Array.from(d)); c.n += d.length; } // up to 20 min
+    }
+    return o;
+  } };
+  const refJson = JSON.parse(dec.decode(refBuf)) as { ayahs: (GopAyah & { w?: string[] })[] };
   const nAyah = new Map<number, number>();
-  for (const x of refJson.ayahs) nAyah.set(x.s, Math.max(nAyah.get(x.s) ?? 0, x.a));
+  const ayahRef = new Map<string, GopAyah & { w?: string[] }>();
+  for (const x of refJson.ayahs) { nAyah.set(x.s, Math.max(nAyah.get(x.s) ?? 0, x.a)); ayahRef.set(`${x.s}:${x.a}`, x); }
+  const nWords = (s: number, a: number) => ayahRef.get(`${s}:${a}`)?.p.split("|").length ?? 0;
+  // When the listener first placed each word of the session (s from session start), per ayah.
+  let heard = new Map<number, number[]>();
+  const heardKey = new Set<string>();
   const reference = core.loadReferenceIndex(refJson as never);
   const engine: Engine = core.createEngine({ reference, model: { manifest, backend, supported: manifest.supported } } as never);
   let sess: TilawaSession | null = null;
@@ -86,6 +110,17 @@ export async function createOmitV2(ort: OrtLike, asset: (p: string) => string, o
   const take = (events: EngineEvent[]) => {
     for (const e of events) {
       if (e.type === "position") {
+        const h = (e.state === "locked" || e.state === "ambiguous") ? e.observed?.[0] : null;
+        if (h && h.span.start.surah === cur.s && h.span.end.surah === cur.s && h.span.start.ayah >= cur.from) {
+          let { ayah: a, word: k } = h.span.start;
+          const end = h.span.end;
+          for (let guard = 0; guard < 400 && (a < end.ayah || (a === end.ayah && k <= end.word)); guard++) {
+            const key = `${a}:${k}`;
+            if (!heardKey.has(key)) { heardKey.add(key); if (!heard.has(a)) heard.set(a, []); heard.get(a)!.push(e.timeMs / 1000); }
+            k++;
+            if (k > nWords(cur.s, a)) { a++; k = 1; }
+          }
+        }
         // A repeat: the locked position steps back exactly one word in the same ayah, at least 0.2 s after the last
         // position and not straight after another backward step (a chain of those is a relock, not a repeat).
         const o = e.state === "locked" ? e.observed?.[0]?.word : null;
@@ -107,12 +142,24 @@ export async function createOmitV2(ort: OrtLike, asset: (p: string) => string, o
       flag(surah, ayah, word - 1, kind);
     }
   };
+  const gop = (c: Cap | null, h: Map<number, number[]>, at: { s: number; from: number }) => {
+    if (!c || !c.ok || !c.n) return;
+    const lp = new Float32Array(c.n);
+    let o = 0;
+    for (const x of c.lp) { lp.set(x, o); o += x.length; }
+    for (const f of gopFlags(lp, V, h, (a) => ayahRef.get(`${at.s}:${a}`), at.from)) flag(at.s, f.ayah, f.word0, "possible_substitution");
+  };
   const close = async () => {
     const s = sess;
     sess = null;
     if (!s) return;
+    const c = cap, h = heard, at = { s: cur.s, from: cur.from };
+    cap = null; closingCap = c; closing++;
     try { take(await s.end()); } catch { /* ended */ }
     try { s.dispose(); } catch { /* disposed */ }
+    closing--;
+    if (closingCap === c) closingCap = null;
+    try { gop(c, h, at); } catch { /* best effort */ }
   };
   return {
     follow(surah, ayah) {
@@ -122,6 +169,8 @@ export async function createOmitV2(ort: OrtLike, asset: (p: string) => string, o
       if (ended) { last.clear(); ended = false; }
       cur = { s: surah, from: ayah, last: ayah };
       pos = null;
+      heard = new Map(); heardKey.clear();
+      cap = { lp: [], n: 0, ok: closing === 0 };
       sess = engine.startMemorization({ surah, fromAyah: ayah, toAyah: nAyah.get(surah) ?? ayah });
     },
     push(pcm) {
