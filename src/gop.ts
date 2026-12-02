@@ -63,8 +63,8 @@ export function align(lp: Float32Array, V: number, t0: number, t1: number, words
   return per;
 }
 
-/** Mean over the word's phonemes (frames grouped by label) of log P(label) - max log P(other non-blank). */
-export function wordGop(lp: Float32Array, V: number, t0: number, frames: [number, number][]): number | null {
+/** Per-word GOP: min and mean over phoneme scores, plus the number of aligned frames. */
+export function wordGopStats(lp: Float32Array, V: number, t0: number, frames: [number, number][]): { gmin: number; gmean: number; n: number } | null {
   if (!frames.length) return null;
   const sums = new Map<number, [number, number]>();
   for (const [t, l] of frames) {
@@ -72,8 +72,19 @@ export function wordGop(lp: Float32Array, V: number, t0: number, frames: [number
     for (let k = 1; k < V; k++) if (k !== l && lp[o + k] > m) m = lp[o + k];
     const e = sums.get(l) ?? [0, 0]; e[0] += lp[o + l] - m; e[1]++; sums.set(l, e);
   }
-  let tot = 0; for (const [a, n] of sums.values()) tot += a / n;
-  return tot / sums.size;
+  let tot = 0, gmin = Infinity;
+  for (const [a, n] of sums.values()) {
+    const mu = a / n;
+    tot += mu;
+    if (mu < gmin) gmin = mu;
+  }
+  return { gmin, gmean: tot / sums.size, n: frames.length };
+}
+
+/** Mean over the word's phonemes (frames grouped by label) of log P(label) - max log P(other non-blank). */
+export function wordGop(lp: Float32Array, V: number, t0: number, frames: [number, number][]): number | null {
+  const s = wordGopStats(lp, V, t0, frames);
+  return s ? s.gmean : null;
 }
 
 export interface GopFlag { ayah: number; word0: number; gop: number }
@@ -96,6 +107,65 @@ export function gopFlags(lp: Float32Array, V: number, heard: Map<number, number[
     for (let w = 1; w + 1 < g.length; w++) {
       const v = g[w], l = g[w - 1], r = g[w + 1];
       if (v != null && l != null && r != null && v < th && l > nb && r > nb) out.push({ ayah: a, word0: w, gop: v });
+    }
+  }
+  return out;
+}
+
+
+/** Tiny on-device word-verification head (phase 12). Features match tools/bench/py eval_wrong: gmin, gmean, n, lg, rg. */
+export interface WordHead {
+  kind: string;
+  feats: string[];
+  thr: number;
+  W1: number[][];
+  b1: number[];
+  W2: number[];
+  b2: number;
+}
+
+/** Logistic(ReLU(W1 x + b1) · W2 + b2); x is in feat order. */
+export function wordHeadProb(x: number[], head: WordHead): number {
+  const h = head.W1.map((row, i) => {
+    let s = head.b1[i];
+    for (let j = 0; j < row.length; j++) s += row[j] * x[j];
+    return s > 0 ? s : 0;
+  });
+  let z = head.b2;
+  for (let i = 0; i < h.length; i++) z += head.W2[i] * h[i];
+  if (z >= 0) { const e = Math.exp(-z); return 1 / (1 + e); }
+  const e = Math.exp(z);
+  return e / (1 + e);
+}
+
+/**
+ * Same windows and alignment as gopFlags, then a tiny MLP on (gmin, gmean, n, left gmean, right gmean).
+ * Interior words only. Score > thr is a likely wrong word. Dedup against gopFlags is left to the caller.
+ */
+export function wordHeadFlags(lp: Float32Array, V: number, heard: Map<number, number[]>, ayah: (a: number) => GopAyah | undefined,
+  from: number, head: WordHead): GopFlag[] {
+  const T = Math.floor(lp.length / V); const out: GopFlag[] = [];
+  const fi = head.feats;
+  for (const a of [...heard.keys()].sort((x, y) => x - y)) {
+    if (a <= from) continue;
+    const ts = heard.get(a)!; const x = ayah(a);
+    if (!x || !ts.length) continue;
+    const t0 = Math.max(0, Math.trunc((Math.min(...ts) - 2.5) / 0.04)); const t1 = Math.min(T, Math.trunc((Math.max(...ts) + 1.0) / 0.04));
+    if (t1 - t0 < 10) continue;
+    const per = align(lp, V, t0, t1, wordIds(x));
+    const g = per.map((fr) => wordGopStats(lp, V, t0, fr));
+    for (let w = 1; w + 1 < g.length; w++) {
+      const v = g[w], l = g[w - 1], r = g[w + 1];
+      const bag: Record<string, number> = {
+        gmin: v ? v.gmin : -20,
+        gmean: v ? v.gmean : -20,
+        n: v ? v.n : 0,
+        lg: l ? l.gmean : 0,
+        rg: r ? r.gmean : 0,
+      };
+      const vec = fi.map((k) => bag[k] ?? 0);
+      const p = wordHeadProb(vec, head);
+      if (p > head.thr) out.push({ ayah: a, word0: w, gop: v ? v.gmean : p });
     }
   }
   return out;

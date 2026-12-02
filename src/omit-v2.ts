@@ -11,7 +11,8 @@
 // with no extra flag on clean or restarted takes (docs/IMPROVEMENT-PLAN.md, phases 3, 4 and 9).
 // Off unless enabled (?v2=1, sticky; ?v2=0 turns it off).
 import type { Engine, EngineEvent, TilawaSession } from "../vendor/tilawa-core-2.0.0/dist/index.js";
-import { gopFlags, type GopAyah } from "./gop.ts";
+import { gopFlags, wordHeadFlags, type GopAyah } from "./gop.ts";
+import WORD_HEAD from "./word-head.json" with { type: "json" };
 
 type OrtLike = { InferenceSession: { create(model: Uint8Array, opts?: unknown): Promise<unknown> } };
 export type V2Kind = "possible_omission" | "possible_substitution" | "possible_repetition";
@@ -161,7 +162,9 @@ export async function createOmitV2(ort: OrtLike, asset: (p: string) => string, o
     const lp = new Float32Array(c.n);
     let o = 0;
     for (const x of c.lp) { lp.set(x, o); o += x.length; }
-    for (const f of gopFlags(lp, V, h, (a) => ayahRef.get(`${at.s}:${a}`), at.from)) flag(at.s, f.ayah, f.word0, "possible_substitution");
+    const ayahOf = (a: number) => ayahRef.get(`${at.s}:${a}`);
+    for (const f of gopFlags(lp, V, h, ayahOf, at.from)) flag(at.s, f.ayah, f.word0, "possible_substitution");
+    for (const f of wordHeadFlags(lp, V, h, ayahOf, at.from, WORD_HEAD)) flag(at.s, f.ayah, f.word0, "possible_substitution");
   };
   const close = async () => {
     const s = sess;
