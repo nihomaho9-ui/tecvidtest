@@ -18,6 +18,8 @@ The recognizer is [@tilawa/core](https://github.com/yazinsai/tilawa) (MIT code) 
 - `public/tj/waqf.json` (allowed stop places for the "Yanlış vəqf" note) lists the pause marks (ۖ ۗ ۘ ۙ ۚ ۛ ۜ) of the Uthmani text from the quran.com API v4, plus places where al-Husary pauses in the timings above.
 - Thresholds were tuned with [obadx/qdat_bench](https://huggingface.co/datasets/obadx/qdat_bench) (Apache-2.0); the benchmark audio is not shipped.
 - `src/tajwid-heads.json` holds two small logistic heads (ghunna and ikhfa) trained on that same qdat_bench set plus café 10 dB copies of those clips (Apache-2.0). The audio is not shipped.
+- `src/word-head.json` holds a tiny on-device MLP word-verification head trained on synthesized word errors from the official *dev* split of that same qdat_bench set (Apache-2.0) and from [Setya54/Surah_Ikhlas-Labeled_Dataset](https://huggingface.co/datasets/Setya54/Surah_Ikhlas-Labeled_Dataset) (CC BY 4.0). The audio is not shipped.
+
 
 ## Amiri Quran font
 
