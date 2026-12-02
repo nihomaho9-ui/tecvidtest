@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 8099",
     "build": "vite build",
-    "test": "node tools/omit-v2-test.mjs && node tools/gop-test.mjs && node tools/progress-test.mjs && node tools/translit-test.mjs && node tools/settings-toggle-test.mjs && node tools/resample-test.mjs && node tools/recite-gate-test.mjs && node tools/tajwid-core-test.mjs && node tools/weak-spots-test.mjs && node tools/i18n-check.mjs"
+    "test": "node tools/omit-v2-test.mjs && node tools/gop-test.mjs && node tools/progress-test.mjs && node tools/settings-toggle-test.mjs && node tools/resample-test.mjs && node tools/recite-gate-test.mjs && node tools/tajwid-core-test.mjs && node tools/weak-spots-test.mjs && node tools/i18n-check.mjs"
   },
   "dependencies": {
     "@tilawa/core": "^0.4.0",

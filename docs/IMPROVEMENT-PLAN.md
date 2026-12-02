@@ -325,13 +325,13 @@ to 48.6% and added a false flag. RNNoise was only smoked on 5 clips.
 - Quran-Lab MFA Hafs (Apache-2.0): forced alignment only, not a live checker. Other Quran-Lab models stay NPL.
 - Silero VAD, enabling v2 by default (an extra 33 MB download), WebGPU (still broken in ort-web 1.31.1).
 
-## Phase 8 (2 Dec 2026): streaks, Latin letters, on-page tajwid captions (branch `grokbot/phase8`)
+## Phase 8 (2 Dec 2026): streaks, daily goal, heatmap, on-page tajwid captions (branch `grokbot/phase8`)
 
-Stacked on phase 7. No new recognition model. All three features stay on the device.
+Stacked on phase 7. No new recognition model. Both features stay on the device.
 
 **Kept: streak, daily goal and 17-week heatmap.** The app already counted today's and this week's ayahs in `tartil.week` / `tartil.day`, but it only kept 7 days and had no streak or goal. The week map now keeps 120 days. A streak is consecutive days with at least one recited ayah (if today is still empty, yesterday still counts). The daily goal is 3 / 5 / 10 / 20 ayahs (default 5). The home screen shows the streak, a goal bar and a Monday-first heatmap. Settings still show the today/week pills, plus the streak. `tools/progress-test.mjs` pins the date arithmetic.
 
-**Kept: optional Latin letters under each word** (off by default). Tanzil's `en.transliteration` file is non-commercial only, so it is not used. The letters are generated from the Uthmani text already in `corpus.json` (Tanzil, CC BY 3.0, credited in NOTICE.md). `src/translit.ts` handles sun letters, shadda, dagger alif and the word Allah. `tools/translit-test.mjs` pins 28 Fatiha-area words and checks that all 28,113 words in the first 10 surahs produce a non-empty Latin form.
+Latin under-word letters were tried and then removed at the owner's request. Tanzil's `en.transliteration` file was never used (it is non-commercial only).
 
 **Kept: plain-language tajwid captions on the mushaf.** The review card already had full sentences from the existing judge (`tj.madd`, `tj.ghunna`, …). Flagged words now also show the short label already in the UI language (`tj.label.*`) under the word, and the full sentence on the `title` tooltip. No QML or NPL model is involved.
 

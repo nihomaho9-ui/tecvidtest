@@ -1,7 +1,6 @@
 import { createOmitV2, omitV2Enabled, setOmitV2Enabled, type OmitV2, type V2Kind } from "./omit-v2";
 import { mtWanted, ortThreads, setMtWanted, syncCoi } from "./threads";
 import { goalOf, heatCells, setGoal, streak, writeWeek, type WeekMap } from "./progress";
-import { loadLatin } from "./translit";
 import "./tartil.css";
 import { createTajwid } from "./tajwid";
 import { LANGS, applyI18n, getLang, isRtl, onLang, setLang, surahName, surahNameAr, t, type Lang } from "./i18n";
@@ -222,7 +221,6 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
           <div class="t-row"><span class="t-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l7 6-7 6zM13 6l7 6-7 6z"/></svg></span><span class="t-lbl" data-i18n="speed"></span><div class="t-seg" data-set="speed"><button type="button" data-v="orta" aria-pressed="false" data-i18n="speed.orta"></button><button type="button" data-v="tez" aria-pressed="false" data-i18n="speed.tez"></button></div></div>
           <div class="t-row"><span class="t-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1.2-1-1.4-1-2.4 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4-4-7.5-9-7.5z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="14.5" cy="7.5" r="1"/></svg></span><span class="t-lbl" data-i18n="theme"></span><div class="t-seg t-swatches" data-set="theme"><button type="button" data-v="cream" aria-pressed="false" data-i18n-aria="theme.cream" data-i18n-title="theme.cream"></button><button type="button" data-v="white" aria-pressed="false" data-i18n-aria="theme.white" data-i18n-title="theme.white"></button><button type="button" data-v="black" aria-pressed="false" data-i18n-aria="theme.black" data-i18n-title="theme.black"></button></div></div>
           <div class="t-row"><span class="t-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17h16M7 17V7m5 10V4m5 13v-6"/></svg></span><span class="t-lbl"><span data-i18n="goal"></span><small data-i18n="goal.sub"></small></span><div class="t-seg" data-set="goal"><button type="button" data-v="3" aria-pressed="false">3</button><button type="button" data-v="5" aria-pressed="false">5</button><button type="button" data-v="10" aria-pressed="false">10</button><button type="button" data-v="20" aria-pressed="false">20</button></div></div>
-          <div class="t-row"><span class="t-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><text x="12" y="16" text-anchor="middle" font-size="11" font-family="system-ui" fill="currentColor">r</text><path d="M5 5h14v14H5z" fill="none"/></svg></span><span class="t-lbl"><span data-i18n="tr"></span><small data-i18n="tr.sub"></small></span><button type="button" class="t-switch t-trsw" role="switch" aria-checked="false" data-i18n-aria="tr"></button></div>
         </div>
         <div class="t-sec" data-i18n="set.secMore"></div>
         <div class="t-card t-acts">
@@ -922,43 +920,6 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
   mtSwitch.addEventListener("click", () => applyMt(!mtWanted()));
   v2Switch.setAttribute("aria-checked", omitV2Enabled() ? "true" : "false");
   mtSwitch.setAttribute("aria-checked", mtWanted() ? "true" : "false");
-  const trSwitch = need<HTMLButtonElement>(".t-trsw");
-  let latin: Map<string, string> | null = null;
-  let latinWait: Promise<Map<string, string>> | null = null;
-  const translitOn = (): boolean => {
-    try { return localStorage.getItem("tartil.tr") === "1"; } catch { return false; }
-  };
-  const ensureLatin = (): Promise<Map<string, string>> => {
-    if (latin) return Promise.resolve(latin);
-    if (!latinWait) {
-      latinWait = loadLatin(asset("corpus.json")).then((m) => { latin = m; return m; }).catch((e) => { latinWait = null; throw e; });
-    }
-    return latinWait;
-  };
-  const paintLatin = (): void => {
-    pageEl.querySelectorAll<HTMLElement>(".w .tr").forEach((el) => el.remove());
-    if (!translitOn() || !latin) return;
-    pageEl.querySelectorAll<HTMLElement>(".w[data-k]").forEach((el) => {
-      if (el.classList.contains("num")) return;
-      const text = latin!.get(el.dataset.k || "");
-      if (!text) return;
-      const cap = document.createElement("span");
-      cap.className = "tr";
-      cap.lang = "en";
-      cap.dir = "ltr";
-      cap.textContent = text;
-      el.appendChild(cap);
-    });
-  };
-  const applyTranslit = (on: boolean) => {
-    try { localStorage.setItem("tartil.tr", on ? "1" : "0"); } catch { /* quota */ }
-    root.classList.toggle("tr", on);
-    trSwitch.setAttribute("aria-checked", on ? "true" : "false");
-    if (on) void ensureLatin().then(() => paintLatin());
-    else paintLatin();
-  };
-  trSwitch.addEventListener("click", () => applyTranslit(!translitOn()));
-  applyTranslit(translitOn());
   const applyGoal = (n: number) => {
     setGoal(n);
     setSeg("goal", String(goalOf()));
@@ -1747,7 +1708,6 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
       void loadPageFile(n - 1).catch(() => undefined);
     }
     paintTurns();
-    paintLatin();
     precacheUrls([
       asset(`pg/${n}.json`),
       ...(n > 1 ? [asset(`pg/${n - 1}.json`)] : []),
