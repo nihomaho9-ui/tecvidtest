@@ -3,10 +3,16 @@
 // phonemes (Viterbi, with "garbage" states before and after so the window may hold other speech). A word's score is the
 // mean over its phonemes of log P(expected) - max log P(any other phoneme) on the frames aligned to it (CTC GOP, as in
 // the mispronunciation-detection literature). A word scoring below TH between two neighbours scoring above NB is a likely
-// wrong word. Bench (docs/IMPROVEMENT-PLAN.md, phase 6): wrong words mini 85.7 -> 88.6%, café 71.4 -> 82.9%, street
-// 80.0 -> 82.9%, held-out café 80.0 -> 82.9%, with no new flag on clean or restarted takes or elsewhere in error takes.
+// wrong word.
+// The alignment window must use the main engine's word times, not Tilawa v2's. v2 sometimes stamps a whole ayah at one
+// late instant (held-out clean alafasy 1:2: all four words at 12.8 s, which is الرحمن الرحيم, not الحمد لله). Scoring
+// that window made clean interior words look as low as −3.6 and forced TH to stay at −1. With main-engine times the
+// same take scores 4–6, held-out clean interiors stay ≥ 0.66, and TH can be 0. Bench (docs/IMPROVEMENT-PLAN.md, phase 9):
+// wrong words mini 88.6% (unchanged), café 82.9% (unchanged), street 82.9 → 85.7%, held-out 77.1 → 82.9%, held-out café
+// 82.9 → 85.7%, with no new flag on clean or restarted takes or elsewhere in error takes. Skip detection also rose to
+// 100% on every set that was 96%.
 export const GOP_SYMS = "|ءبتثجحخدذرزسشصضطظعغفقكلمنهويںaiuAIU~"; // ids 1..38; 0 is the CTC blank
-export const GOP_TH = -1;
+export const GOP_TH = 0;
 export const GOP_NB = 1;
 const NEG = -1e9;
 

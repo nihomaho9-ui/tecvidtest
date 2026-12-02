@@ -2064,6 +2064,7 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
     if (!idxs.length) return;
     lastHeardS = surah;
     lastHeardA = ayah;
+    for (const i of idxs) omitV2?.markWord(ayah, i);
     checkFinishedAyah(surah, ayah);
     if (surah) expectPage({ surah, ayah });
     tj.heard(surah, ayah);

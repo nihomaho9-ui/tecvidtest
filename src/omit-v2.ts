@@ -6,8 +6,9 @@
 //   - an *uncertain* wrong_word, kept for the end of the take: unsure() lists them, and main.ts flags those where the
 //     main engine's own final verdict for the word is "wrong" too (wrong words, street noise 63% -> 80%)
 //   - at the end of each session, a CTC GOP check on its own posteriors (src/gop.ts) -> "possible_substitution"
-//     (wrong words café 10 dB 71% -> 83%)
-// with no extra flag on clean or restarted takes (docs/IMPROVEMENT-PLAN.md, phase 3 and 4).
+//     Windows use markWord() times from the main engine when any were given (phase 9); otherwise v2's own locks.
+//     (wrong words café 10 dB 71% -> 83%; held-out 77.1% -> 82.9% with main-engine times and TH 0)
+// with no extra flag on clean or restarted takes (docs/IMPROVEMENT-PLAN.md, phases 3, 4 and 9).
 // Off unless enabled (?v2=1, sticky; ?v2=0 turns it off).
 import type { Engine, EngineEvent, TilawaSession } from "../vendor/tilawa-core-2.0.0/dist/index.js";
 import { gopFlags, type GopAyah } from "./gop.ts";
@@ -62,6 +63,8 @@ async function getChecked(asset: (p: string) => string, path: string, sha: strin
 export interface OmitV2 {
   /** The main engine is locked at surah:ayah. Starts (or restarts after a jump) the v2 session there. */
   follow(surah: number, ayah: number): void;
+  /** The main engine first placed this word (0-based) of the current session's surah. Times are audio seconds since follow(). */
+  markWord(ayah: number, word0: number): void;
   push(pcm16k: Float32Array): void;
   end(): Promise<void>;
   /** Words v2 suspected as wrong but left uncertain this take (cleared when the next take starts). */
@@ -100,6 +103,10 @@ export async function createOmitV2(ort: OrtLike, asset: (p: string) => string, o
   // When the listener first placed each word of the session (s from session start), per ayah.
   let heard = new Map<number, number[]>();
   const heardKey = new Set<string>();
+  // Main engine first-lock times, same clock (audio seconds since follow()). Preferred for GOP windows.
+  let mainHeard = new Map<number, number[]>();
+  const mainHeardKey = new Set<string>();
+  let pushed = 0;
   const reference = core.loadReferenceIndex(refJson as never);
   const engine: Engine = core.createEngine({ reference, model: { manifest, backend, supported: manifest.supported } } as never);
   let sess: TilawaSession | null = null;
@@ -160,7 +167,7 @@ export async function createOmitV2(ort: OrtLike, asset: (p: string) => string, o
     const s = sess;
     sess = null;
     if (!s) return;
-    const c = cap, h = heard, at = { s: cur.s, from: cur.from };
+    const c = cap, h = mainHeard.size ? mainHeard : heard, at = { s: cur.s, from: cur.from };
     cap = null; closingCap = c; closing++;
     try { take(await s.end()); } catch { /* ended */ }
     try { s.dispose(); } catch { /* disposed */ }
@@ -177,12 +184,23 @@ export async function createOmitV2(ort: OrtLike, asset: (p: string) => string, o
       cur = { s: surah, from: ayah, last: ayah };
       pos = null;
       heard = new Map(); heardKey.clear();
+      mainHeard = new Map(); mainHeardKey.clear();
+      pushed = 0;
       cap = { lp: [], n: 0, ok: closing === 0 };
       sess = engine.startMemorization({ surah, fromAyah: ayah, toAyah: nAyah.get(surah) ?? ayah });
+    },
+    markWord(ayah, word0) {
+      if (!sess || ayah < cur.from) return;
+      const key = `${ayah}:${word0}`;
+      if (mainHeardKey.has(key)) return;
+      mainHeardKey.add(key);
+      if (!mainHeard.has(ayah)) mainHeard.set(ayah, []);
+      mainHeard.get(ayah)!.push(pushed);
     },
     push(pcm) {
       const s = sess;
       if (!s) return;
+      pushed += pcm.length / 16000;
       s.pushAudio(pcm, 16000).then(take, () => { if (sess === s) sess = null; });
     },
     end: async () => { await close(); ended = true; },
