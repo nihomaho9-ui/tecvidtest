@@ -54,3 +54,58 @@ The Tilawa model's PyTorch checkpoint (`Quran-Lab/zipformer_p-arabic-v3`, `.pt` 
 (needs a logged-in account that accepts the terms). NPL-1.2 allows non-commercial derivatives including fine-tunes
 (share-alike, no charge). @tilawa/core 2.0 (GitHub, not on npm) ships new CC BY 4.0 int8 listeners (lite 24.7 MB) with a
 38-symbol vocab — incompatible with this app's 251-token tajwid pipeline without a port.
+
+## Phase 3 (Dec 2026): licence-clean models, Tilawa v2 second opinion (branch `grokbot/tilawa-v2`)
+
+`Quran-Lab/zipformer_p-arabic-v3` is now NPL-1.3 and gated, and it may not be used for training. Its replacement,
+TajweedFormer V4, is also NPL-1.3. The licence rules it out for this app:
+
+- §14: no training on the Work or its outputs (logits and embeddings included).
+- §15: a model "evaluated, benchmarked, ranked, or compared" with it becomes a Derivative that must be released free
+  under NPL-1.3 within 30 days.
+- §16–17: outputs are only for the feature itself, with no bulk or batch use.
+- §18: protected models run only through the official SDK with a `qlk_v1_` key from sdk.quranlab.ai, and may not be
+  extracted, converted or bundled.
+- The licence can be revoked or changed at any time.
+
+No account was created and no terms were accepted.
+
+Candidates checked:
+
+| Model | Licence | Size | Fit |
+|---|---|---|---|
+| @tilawa/core 2.0 v2 lite/full (yazinsai/tilawa 01fb9ec) | code MIT, weights CC BY 4.0, clean-room (no Quran-Lab/NPL data) | 24.7 / 67.8 MB int8 | streaming, browser, memorization only |
+| Hisnlabs/tajweed-v2 | Apache-2.0 | 23 MB int8 | per-ayah phonemes + tajweed rule engine |
+| Muno459/fastconformer-quran | NPL-1.1 | 437 MB | licence and size: no |
+| uabbas79/quran-phoneme-w2v-bert | MIT | 2.4 GB | size: no |
+| quranic-orgz/* | CC BY-NC | – | NC share terms, no |
+
+The A/B ran on the same harness: `tools/recitation-bench` mini set (252 clips), the phone path (48 kHz worklet plus
+noise), and detection %.
+
+| | app | v2 lite alone | app + v2 lite omissions (shipped, opt-in) |
+|---|---|---|---|
+| false flags clean / restart | 0 / 2 of 17 | 0 / 0 | 0 / 2 (unchanged) |
+| omit | 51.4 | 88.6 | **91.4** |
+| sub | 65.7 | 62.9 | 65.7 |
+| rep / trunc | 17.1 / 71.4 | 2.9 / 85.7 | 17.1 / **85.7** |
+| skip / order | 96 / 95.8 | 92 / 20.8 | 96 / 95.8 |
+| café 10 dB omit / trunc / sub | 51.4 / 68.6 / 65.7 | 88.6 / 82.9 / 31.4 | **91.4 / 80.0** / 65.7 |
+| street 5 dB omit / trunc / sub | 57.1 / 68.6 / 60.0 | 88.6 / 82.9 / 28.6 | **91.4 / 80.0** / 60.0, false flags unchanged |
+
+v2 alone is worse on substitutions in noise, on repetitions, and on order. So it does not replace the app engine; it
+only adds confirmed `omitted_word` events. On WASM with one thread on a desktop core, the app runs at 120.7 ms per
+second of audio and v2 lite at 78 ms, about 199 ms together. Peak RAM is 0.75 GB for the app and 0.93 GB for v2 lite
+(measured separately). v2 lite adds a 24.7 MB model and an 8.5 MB reference download, fetched only with `?v2=1`. On the
+unlabelled IqraEval learner clips, 21 of 667 have a flag, against 18 of 667 for the app alone.
+
+Tajweed, on the qdat test set (recall, with the app in brackets): Hisn finds ghunna 8/21 (14), ikhfa 6/54 (28), munfasil
+23/32 (21) with 5/56 false flags (1), and qalqala 27/31 (22). Hisn's imam.py finds ghunna 15/21 with 2/203 false alarms
+on pro clips, rising to 13/203 in café noise. That is not better overall, so the app's tajweed stays. Hisn's qalqala is
+a possible add-on later.
+
+Leakage: v2 was trained on qdat and EveryAyah, and Hisn chose checkpoints on qdat, so their numbers are optimistic.
+
+Not done: porting the 251-token tajweed pipeline onto the v2 38-token vocabulary. It needs new Husary/band references
+and features, so it is a separate project. v2 also stays off by default until it is tested on a real phone.
+`NOTICE.md` carries the CC BY credit "Tilawa (tilawa.dev)".

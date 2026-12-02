@@ -1,4 +1,7 @@
 node_modules
-dist
+/dist
 public/quran.json
 lab/letter-gop/node_modules
+
+# Tilawa v2 listener + reference: node tools/fetch-tilawa-v2.mjs
+public/tilawa-v2/
