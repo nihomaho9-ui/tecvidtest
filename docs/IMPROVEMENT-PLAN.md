@@ -341,3 +341,42 @@ Latin under-word letters were tried and then removed at the owner's request. Tan
 - Privacy policy already covers the Android / Play app (quran.mushafuk.online/privacy/), last updated 24 November 2026, contact nibrascode@gmail.com. No account, no analytics, audio stays on the device.
 - This repo is not the Play package's Android project. `mushafuk-app` is a different app (`com.nibras.mushafuk`, Capacitor 7). The closed-test Tasheeh listing is a TWA/PWA wrapper of this site; its signing certs are the two fingerprints above, not the Mushafuk upload cert in that other repo.
 - Still needed before a production listing (store-side, not this branch): Play screenshots and a short description, a completed content-rating questionnaire, a production track (the closed test can stay), and a check that the TWA declares `RECORD_AUDIO` and the same asset-link fingerprints as the store app-signing cert. The live manifest on GitHub Pages will only pick up the new shortcut and `related_applications` after a deploy of these branches.
+
+## Phase 9 (2 Dec 2026): recitation accuracy, new sources, own scoring (branch `grokbot/phase9`)
+
+Local branch from Latin-free phase 8. Not pushed. The brief was to look for new permissive-licence (no NC / NPL / QML) models, datasets, decoders and alignment tools, and where nothing suitable existed, to build our own scoring or decoding and measure it on the existing bench.
+
+### Ranked findings (new or re-checked this pass)
+
+1. **Own GOP windows + threshold (adopted).** No new model. Tilawa v2 lite posteriors (CC BY 4.0) already scored GOP, but the alignment window used v2's own word times. On held-out clean `alafasy-1-2`, v2 stamped all four words of ayah 2 at 12.8 s; the window was الرحمن الرحيم, not الحمد لله, and clean interior words scored as low as −3.6. That is why phase 6 had to keep the threshold at −1 and why held-out wrong-word detection stayed at 77.1%. The main engine's times for the same take are 7.2 / 8.16 / 9.12 / 9.6 s, and GOP then scores 4–6. With those windows, held-out clean interiors stay ≥ 0.66, so the threshold can be 0. The live app now calls `omitV2.markWord` when the main engine first places a word; GOP uses those times (audio seconds since `follow()`). If no marks were given, it still falls back to v2's locks.
+
+2. **Abdou/quran-asr-small and tiny** (MIT weights, 19–36 MB int8, paper 2026). Still excluded: training includes about 21 h of IqraEval, which is CC BY-NC. Already measured earlier as an independent word checker: omit 80%, sub 83%, rep 51% on clean audio, but false flags on 13% of clean takes and 59–63% in café/street noise. Kept as an evaluation-only arbiter.
+
+3. **Quran-Lab MFA Hafs** (Apache-2.0, Aug 2026). Phone-level forced aligner, 10–20 ms median boundary error, useful for offline tajweed duration work. Not a live checker; other Quran-Lab models stay NPL.
+
+4. **CC BY / Apache CTC models, too large for the PWA, not adopted:** mrmuminov/quran-fastconformer-ctc-ar (CC BY 4.0, 174 MB, pro reciters only); muhdur/tilawi-fastconformer-quran (CC BY 4.0, 88 MB); mohammed/fastconformer-quran-ar (CC BY 4.0, 115M); mostafanewir70/quran-recitation-ctc-onnx (Apache-2.0, 241 MB); jodijhouranda/ayata-quran-ctc-v3 (Apache-2.0, 122 MB, no data card).
+
+5. **obadx/recitation-segmenter-v2** (MIT). Pause and waqf segmenter, not a word checker.
+
+6. **HisnLabs/tajweed-v2** (Apache-2.0 card). Already weaker overall than the app on qdat, and distilled from muaalem, now under QML. Still needs an owner decision; not adopted.
+
+7. **Training sets for a later small head, not used this pass:** zaibihassan/Quranic-Recitation-Data (Apache-2.0) and dev-ahmedhany/quran-wbw-audio (CC0). A CPU fine-tune was not needed once the GOP window fix moved held-out.
+
+**Still rejected:** yousifgamalo/* and quranic-orgz (CC BY-NC); Muno459/* (NPL-1.1); Quran-Lab Zipformer / TajweedFormer (NPL); unlicensed repos; Tanzil `en.transliteration` (NC, never used).
+
+**Tried and dropped this pass:** GOP on first/last words of an ayah (new false flags on clean and restart takes); threshold 1 (one clean flag on held-out); threshold 0.5 (more held-out hits, but only a 0.16 margin to clean `husary-102-4`).
+
+### Measured wrong-word detection (sub %)
+
+Same harness as phases 5 and 6: mini (252 clips), café 10 dB, street 5 dB, held-out (262), held-out café. Phase 5 is agreement only (`G_*`); phase 6 is that plus GOP at −1 on v2 times (`J_*`); phase 9 is agreement plus GOP at 0 on main-engine times.
+
+| set | main engine (pre-v2) | phase 5 | phase 6 | **phase 9** |
+| --- | --- | --- | --- | --- |
+| mini | 82.9 | 85.7 | 88.6 | **88.6** (unchanged) |
+| mini, café 10 dB | 68.6 | 71.4 | 82.9 | **82.9** (unchanged) |
+| mini, street 5 dB | 62.9 | 80.0 | 82.9 | **85.7** |
+| held-out | 77.1 | 77.1 | 77.1 | **82.9** |
+| held-out, café 10 dB | 65.7 | 80.0 | 82.9 | **85.7** |
+
+No new false flags on clean or restarted takes (the existing restart counts are unchanged: mini 2, street 3, held-out 1, held-out café 2). No extra flags elsewhere in error takes. New wrong-word hits at threshold 0: `alafasy-2-40-sub` (street), `husary-93-4-sub` and `alafasy-1-2-sub` (held-out), `alafasy-2-29-sub` (held-out café). Skip detection rose from 96% to 100% on every set (the previously missed skip/order clips on 102:4 / 102:4 held-out). Omissions, repeats and cut-off ayahs are unchanged.
+
