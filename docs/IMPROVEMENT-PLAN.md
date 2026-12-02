@@ -380,3 +380,52 @@ Same harness as phases 5 and 6: mini (252 clips), café 10 dB, street 5 dB, held
 
 No new false flags on clean or restarted takes (the existing restart counts are unchanged: mini 2, street 3, held-out 1, held-out café 2). No extra flags elsewhere in error takes. New wrong-word hits at threshold 0: `alafasy-2-40-sub` (street), `husary-93-4-sub` and `alafasy-1-2-sub` (held-out), `alafasy-2-29-sub` (held-out café). Skip detection rose from 96% to 100% on every set (the previously missed skip/order clips on 102:4 / 102:4 held-out). Omissions, repeats and cut-off ayahs are unchanged.
 
+## Phase 10 (2 Dec 2026): train the weak spots (branch `grokbot/phase10`)
+
+Local branch from phase 9. Not pushed. The brief was to train the weak areas ourselves — ikhfa, ghunna and qalqala heads, held-out wrong-word detection (82.9%), and noisy takes — with small on-device heads on CPU, only permissive data, many reciters and noise augmentation (avoid the earlier 1-ayah overfit), added size under 5 MB, and ship only if there are 0 new false flags versus phase 9.
+
+### Data and licences
+
+**Used to train the shipped weights:** [obadx/qdat_bench](https://huggingface.co/datasets/obadx/qdat_bench) (Apache-2.0), 159 learners reciting 5:109, official split (`original_id` 0–7… dev, 8–f… test), plus café 10 dB copies of those same clips for noise augmentation. Labels are the human length marks: `noon_moshaddadah_len==0` (ghunna error), `noon_mokhfah_len<2` (ikhfa error). Features are duration, per-frame loudness, and nasal/mid FFT band ratios on the wav itself. No token index and no Zipformer encoder embeddings, so the heads are not tied to this ayah and do not train on the NPL Quran-Lab model.
+
+**Checked and not used to train:**
+
+- tarteel-ai/tlog (CC BY 4.0) is gated on Hugging Face; no access.
+- tarteel-ai/everyayah recordings are undocumented (“use at your own risk”).
+- zaibihassan/Quranic-Recitation-Data has an Apache-2.0 card, but `DATA_LICENSE.md` says the audio comes from Qul/Tarteel, quranicaudio and quran.com and origins may be mixed or unknown.
+- dev-ahmedhany/quran-wbw-audio is CC0, but it is only Sheikh Alafasy, who is also a recitation-bench speaker. Shards 7–9 (surahs 87–114) were downloaded for audit and left out of the shipped weights.
+- IqraEval is CC BY-NC.
+- EveryAyah professional reciters were held out for false-flag checks only, not used as training audio.
+- Nothing NPL or QML.
+
+A wrong-word adapter was not trained: the remaining permissive word-level audio is either gated (tlog), a bench speaker (wbw Alafasy), or undocumented. Recitation (wrong-word) scores stay at the phase 9 figures; that path is unchanged.
+
+### What was trained and what was dropped
+
+Two logistic heads, fit with scikit-learn (`C=0.2`) on the official dev half (clean + café). The decision threshold is the maximum score on clean dev-ok plus 1e-4, so `score > 0` is 0 false alarms on that set. Duration caps, chosen on dev only and then frozen: ghunna `rmax=1.55` (below the dev-ok minimum ratio of 1.62), ikhfa `rmax=1.30`. Wall time 0.96 s (fit 0.009 s ghunna, 0.004 s ikhfa) on CPU. Shipped file `src/tajwid-heads.json` is 1749 bytes.
+
+The live app extracts the same features in JS (hanning `rfft` power, hop 640, 10-frame window from `al.start[i]`) from a PCM hop ring filled in lockstep with the recogniser, and ORs a head flag with the existing duration/LLR judge. No double flag.
+
+**Tried and not shipped:**
+
+- A qalqala-end burst / ZCR head: 0 recall on qdat errors, and one test false alarm at the default threshold.
+- The same ghunna/ikhfa heads without a duration cap, or with a cap high enough to reach professional reciters: new clean false flags (including Sudais 93:11 and Husary 113:4 on ghunna, Alafasy 2:30 on ikhfa).
+- A loudness-only retrain (no FFT bands), so the app would not need a signal window: still 1 clean professional false flag on each head. The FFT bands were kept.
+
+### Measured versus phase 9
+
+Official qdat harness (`res-cur` / `res-curcafe10`) OR the new head. “New FA” means a head flag on a site the phase 9 judge did not already flag.
+
+| set | phase 9 (official) | **phase 10** | new false flags |
+| --- | --- | --- | --- |
+| ghunna test | 15/21, FA 2/67 | **17/21**, FA 2/67 | 0 |
+| ghunna test, café 10 dB | 15/21, FA 2/67 | 15/21, FA 2/67 | 0 |
+| ghunna dev | 15/20, FA 0/51 | **16/20**, FA 0/51 | 0 |
+| ikhfa test | 29/54, FA 0/34 | **33/54**, FA 0/34 | 0 |
+| ikhfa test, café 10 dB | 29/54, FA 0/34 | **32/54**, FA 0/34 | 0 |
+| ikhfa dev | 21/41, FA 0/30 | **22/41**, FA 0/30 | 0 |
+| clean professional sites | — | head FA **0/298** ghunna, **0/358** ikhfa | 0 |
+| qalqala | unchanged (head not shipped) | unchanged | 0 |
+| wrong-word (mini / café / street / held-out / held-out café) | 88.6 / 82.9 / 85.7 / 82.9 / 85.7 | unchanged (no adapter shipped) | 0 (path not modified) |
+
+Existing ghunna test-ok flags (2/67 official) are unchanged. Café ghunna did not gain extra detections. Reproduce the fit with `tools/bench/py/train-phase10-heads.py` (writes a work-dir JSON; copy to `src/` only after the printed FA columns stay at 0 new flags).
