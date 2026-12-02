@@ -228,6 +228,101 @@ function fallbackRatio(R, i, opt) {
  * opt.munfasil = 2 for the qasr reading of madd munfasil (never flagged), else 4–5 counts.
  * Returns [{i, w, kind, sub, r, rRef}] — kind is madd | ghunna | ikhfa | qalqala.
  */
+
+/** Hop, sample rate and window used by src/tajwid-heads.json (must match tools/bench/py/train-phase10-heads.py). */
+export const HEAD_HOP = 640;
+export const HEAD_SR = 16000;
+export const HEAD_NFR = 10;
+
+function rfftPower(x) {
+  const n = x.length;
+  const nout = (n >> 1) + 1;
+  const p = new Float64Array(nout);
+  for (let k = 0; k < nout; k += 1) {
+    let re = 0, im = 0;
+    const ph = (2 * Math.PI * k) / n;
+    for (let t = 0; t < n; t += 1) {
+      const v = x[t];
+      re += v * Math.cos(ph * t);
+      im -= v * Math.sin(ph * t);
+    }
+    p[k] = re * re + im * im;
+  }
+  return p;
+}
+
+/**
+ * Duration + loudness + nasal/mid-band features for a tajwid site.
+ * pcm is 16 kHz float32; s0 is the decoder-frame index of the token start (sites.jsonl s0 / al.start[i]).
+ * Matches numpy: hanning window, rfft power, log(rms+1e-6) stats with ddof=0.
+ */
+export function siteSignalFeats(pcm, s0, r, rH, emit, nfr = HEAD_NFR) {
+  if (!pcm || !pcm.length) return null;
+  const n = Math.floor(pcm.length / HEAD_HOP);
+  if (n < 4) return null;
+  let a = Math.max(0, Math.floor(s0));
+  if (a >= n) a = Math.max(0, n - nfr);
+  let b = Math.min(n, a + nfr);
+  a = Math.min(a, Math.max(0, b - 3));
+  const slLen = (b - a) * HEAD_HOP;
+  if (slLen < HEAD_HOP) return null;
+  const loge = [];
+  for (let i = a; i < b; i += 1) {
+    let s = 0;
+    const off = i * HEAD_HOP;
+    for (let t = 0; t < HEAD_HOP; t += 1) {
+      const v = pcm[off + t];
+      s += v * v;
+    }
+    loge.push(Math.log(Math.sqrt(s / HEAD_HOP + 1e-12) + 1e-6));
+  }
+  const win = new Float64Array(slLen);
+  const denom = slLen - 1;
+  for (let i = 0; i < slLen; i += 1) {
+    win[i] = pcm[a * HEAD_HOP + i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / denom));
+  }
+  const spec = rfftPower(win);
+  const df = HEAD_SR / slLen;
+  const band = (lo, hi) => {
+    let s = 0, tot = 0;
+    for (let k = 0; k < spec.length; k += 1) {
+      const f = k * df;
+      tot += spec[k];
+      if (f >= lo && f < hi) s += spec[k];
+    }
+    return s / (tot + 1e-12);
+  };
+  let mean = 0, mx = -Infinity;
+  for (const v of loge) { mean += v; if (v > mx) mx = v; }
+  mean /= loge.length;
+  let std = 0;
+  if (loge.length > 1) {
+    for (const v of loge) std += (v - mean) * (v - mean);
+    std = Math.sqrt(std / loge.length);
+  }
+  const rr = (r != null && rH != null && rH !== 0) ? r / rH : 1;
+  return {
+    r: r != null ? r : 0,
+    rr,
+    emit: emit || 0,
+    loud_mean: mean,
+    loud_std: std,
+    loud_max: mx,
+    nasal: band(200, 500),
+    mid: band(500, 2000),
+    nfr: b - a,
+  };
+}
+
+/** Logistic score. > 0 is a flag. Returns -Infinity when the site is gated out (no feat, no r, or r >= rmax). */
+export function headScore(feat, head) {
+  if (!feat || !head || !head.w || !head.feats) return -Infinity;
+  if (!(feat.r > 0) || (head.rmax != null && !(feat.r < head.rmax))) return -Infinity;
+  let s = head.b;
+  for (let i = 0; i < head.feats.length; i += 1) s += (feat[head.feats[i]] ?? 0) * head.w[i];
+  return s;
+}
+
 export function judge(m, ref, opt = {}) {
   if (!(m.unit > 0) || !(m.uo > 0) || m.poor > 0.15) return [];
   const R = Array.isArray(ref) ? { tj: ref } : ref || null;
@@ -298,15 +393,23 @@ export function judge(m, ref, opt = {}) {
       if (b != null) rH = b;
     } else if (R && !r0) {
       rH = fallbackRatio(R, x.i, opt);
-      if (rH == null) continue;
     }
-    if (shortKey && rH == null && R && !r0) continue;
+    const refOk = !(R && !r0 && rH == null);
     const rule = RULES[x.k];
-    if (!(x.r < rule.tr)) continue;
-    if (x.k === "ikhfa" && rH != null && !(x.r < REL * rH)) continue; // ikhfa: also clearly shorter than Husary here (browser clean false flag)
-    if (opt.llr) { const l = opt.llr(x.i); if (!(l > rule.tl)) continue; }
-    else if (!(x.r < KINDS[x.k])) continue;
-    out.push({ i: x.i, w: x.w, kind: x.k, sub: x.k, r: x.r, rRef: rH });
+    let flagged = false;
+    if (refOk && x.r < rule.tr) {
+      // ikhfa: also clearly shorter than Husary here (browser clean false flag)
+      if (!(x.k === "ikhfa" && rH != null && !(x.r < REL * rH))) {
+        if (opt.llr) { if (opt.llr(x.i) > rule.tl) flagged = true; }
+        else if (x.r < KINDS[x.k]) flagged = true;
+      }
+    }
+    if (flagged) out.push({ i: x.i, w: x.w, kind: x.k, sub: x.k, r: x.r, rRef: rH });
+    else if ((x.k === "ghunna" || x.k === "ikhfa") && opt.heads && opt.heads[x.k] && opt.sig) {
+      const feat = opt.sig(x, rH);
+      const hs = headScore(feat, opt.heads[x.k]);
+      if (hs > 0) out.push({ i: x.i, w: x.w, kind: x.k, sub: x.k, r: x.r, rRef: rH, llr: hs, src: "head" });
+    }
   }
   return out;
 }

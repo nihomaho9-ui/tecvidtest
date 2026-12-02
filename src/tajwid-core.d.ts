@@ -4,7 +4,7 @@ export interface AyahTok { ids: number[]; wi: number[]; toks: string[] }
 export interface Aligned { start: Int32Array; emit: Float32Array; from: number; to: number; score: number }
 export interface Row { i: number; k: string; w: number; final: boolean; span: number; emit: number; r: number }
 export interface Measured { rows: Row[]; unit: number; uo: number; poor: number }
-export interface TjIssue { i: number; w: number; kind: "madd" | "ghunna" | "ikhfa" | "qalqala"; sub: string; type?: string; r: number; rRef: number | null; llr?: number }
+export interface TjIssue { i: number; w: number; kind: "madd" | "ghunna" | "ikhfa" | "qalqala"; sub: string; type?: string; r: number; rRef: number | null; llr?: number; src?: string }
 export type BandMode = "min" | "p10" | "median" | `p${number}`;
 export type BandModes = Partial<Record<"muttasil" | "munfasil" | "lazim" | "ghunna" | "ikhfa" | "long", BandMode>>;
 export const BAND_MODES: BandModes;
@@ -18,7 +18,14 @@ export function alignAyah(lp: Float32Array, T: number, ids: number[], penalty?: 
 export function measure(al: Aligned, at: AyahTok): Measured;
 export const RULES: Record<string, { tr?: number; q?: number; tl?: number }>;
 export function maddType(at: AyahTok, i: number, mt?: Record<string, string>): string;
-export function judge(m: Measured, ref?: RefAyahLike | [number, string, number][] | null, opt?: { llr?: (i: number) => number; qprobe?: (i: number) => number; qmid?: (i: number) => number; at?: AyahTok; munfasil?: 2 | 4; bandMode?: BandMode | BandModes; refFallback?: "med" | "median" | "p10" | "min" | null }): TjIssue[];
+export const HEAD_HOP: number;
+export const HEAD_SR: number;
+export const HEAD_NFR: number;
+export interface HeadFeats { r: number; rr: number; emit: number; loud_mean: number; loud_std: number; loud_max: number; nasal: number; mid: number; nfr: number }
+export interface TajwidHead { w: number[]; b: number; feats: string[]; rmax?: number }
+export function siteSignalFeats(pcm: ArrayLike<number>, s0: number, r: number | null | undefined, rH: number | null | undefined, emit: number | null | undefined, nfr?: number): HeadFeats | null;
+export function headScore(feat: HeadFeats | null | undefined, head: TajwidHead | null | undefined): number;
+export function judge(m: Measured, ref?: RefAyahLike | [number, string, number][] | null, opt?: { llr?: (i: number) => number; qprobe?: (i: number) => number; qmid?: (i: number) => number; at?: AyahTok; munfasil?: 2 | 4; bandMode?: BandMode | BandModes; refFallback?: "med" | "median" | "p10" | "min" | null; heads?: Partial<Record<"ghunna" | "ikhfa", TajwidHead>>; sig?: (x: Row, rH: number | null) => HeadFeats | null }): TjIssue[];
 export function setEquivalence(TOKENS: readonly string[]): void;
 export function errorVariant(t: string, k: string): string | undefined;
 export function siteLLR(lp: Float32Array, T: number, ids: number[], al: Aligned, i: number, altId: number | null | undefined, ctx?: number): number;
