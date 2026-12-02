@@ -429,3 +429,58 @@ Official qdat harness (`res-cur` / `res-curcafe10`) OR the new head. “New FA�
 | wrong-word (mini / café / street / held-out / held-out café) | 88.6 / 82.9 / 85.7 / 82.9 / 85.7 | unchanged (no adapter shipped) | 0 (path not modified) |
 
 Existing ghunna test-ok flags (2/67 official) are unchanged. Café ghunna did not gain extra detections. Reproduce the fit with `tools/bench/py/train-phase10-heads.py` (writes a work-dir JSON; copy to `src/` only after the printed FA columns stay at 0 new flags).
+
+## Phase 11 (2 Dec 2026): train more (branch `grokbot/phase11`)
+
+Local branch from phase 10. Not pushed. The brief was to train more of the remaining weak spots — qalqala (retry), madd length, leftover ghunna/ikhfa misses, and wrong-word detection — with more permissive data and augmentation, and to ship only heads with 0 new false flags on clean professional reciters and on learner dev.
+
+No new head met that bar with a gain over phase 10, so the live judge and `src/tajwid-heads.json` are unchanged. The measurements below are against the official phase-10 qdat figures.
+
+### Data and licences
+
+**Used in these experiments (not in any newly shipped weights):**
+
+- [obadx/qdat_bench](https://huggingface.co/datasets/obadx/qdat_bench) (Apache-2.0), official dev/test split, plus the existing café 10 dB copies.
+- New on-the-fly augmentation of the qdat *dev* clips only: street 5 dB, kitchen 10 dB and office 10 dB from [DEMAND](https://zenodo.org/records/1227121) (CC BY-SA 3.0; the noise tracks and mixed wavs are not shipped), plus synthetic reverb and librosa speed (0.92 / 1.08) and pitch (±2 semitones).
+- [Setya54/Surah_Ikhlas-Labeled_Dataset](https://huggingface.co/datasets/Setya54/Surah_Ikhlas-Labeled_Dataset) (CC BY 4.0, not gated): 1,506 learner takes of 112:1–4, including many human qalqala-on-dal labels. Used only for a qalqala experiment. This is a different ayah from qdat 5:109, so it is not a 1-ayah overfit. The audio is not shipped.
+
+**Checked and not used:**
+
+- RetaSy/quranic_audio_dataset: licence unstated (HF discussions are still asking). Not used.
+- AbrahimAli/everyayah-wav / dev-ahmedhany/everyayah-wav: card says CC0, but the audio is a re-encode of everyayah.com recordings, whose licence was already treated as undocumented. Not used for training.
+- zaibihassan/*: Apache card, mixed/unknown recording origins (same as phase 10). Not used.
+- tarteel-ai/tlog: CC BY 4.0, still gated.
+- IqraEval: CC BY-NC.
+- obadx/mualem-recitations-annotated is MIT on the card but is expert-reciter audio of unclear origin relative to QML / EveryAyah; not used.
+- ashraf-ali/quran-data (CC0 card) mixes Tarteel.io user clips and “7 Imam” professional recitations. Not used.
+- A CPU fine-tune of Tilawa v2 lite was considered and not started: there is still no permissive, non-bench, word-level error audio (tlog gated, wbw is Alafasy, RetaSy unstated), and an adapter would not stay tiny with a safe licence.
+
+Professionals (EveryAyah in `rb/audio`) were used only as a false-flag check, never as training audio. Features stayed local (duration, loudness, FFT bands, or a 10 ms end-window for qalqala). No Zipformer embeddings, no token index, no NPL or QML.
+
+### What was tried
+
+1. **Ghunna / ikhfa retraining** with the new augs and two extra features (`high`, `loud_span`). Wall 35 s (most of that is pitch/speed). Fit time ~0.01–0.03 s.
+   - Same duration caps as phase 10: 0 new FA, but official+head test scores did not improve (ghunna stayed 17/21; ikhfa dropped 33/54 → 32/54, so those weights were not kept).
+   - Removing the duration cap, or raising it (ghunna 1.62, ikhfa 1.40), again hit professionals: Husary 113:4 and Sudais 93:11 on ghunna, Alafasy 2:30 on ikhfa. Not shipped. Most remaining misses already have a ratio at or above the cap (the hold sounds long enough), so a looser cap is the only way to reach them and it is not safe.
+
+2. **Qalqala-end, retry.** Phase 10's last-8-frame burst head had 0 recall, likely because those frames are often silence after the ayah. A 10 ms hop around the last voiced frame (peak factor, high-band, ZCR, burst) was trained on qdat dev, on qdat+Ikhlas, and on Ikhlas alone. Wall 8 s; fit <0.01 s.
+   - qdat-only: 0 new FA on learners and 0/57 on professional end-qalqala ayahs, but almost no extra recall (test official+head stays 22/31).
+   - Adding Ikhlas (823 qalqala errors, 655 correct, many reciters) did not transfer to 5:109: test official+head still 22/31, and 2 new false flags on qdat test-ok. Not shipped.
+
+3. **Madd length.** Natural-madd “too long” labels on 5:109 do not separate on the app's duration ratio (errors sit around r ≈ 1.4; dev-ok goes up to 3.75). A 0-FA threshold catches 0 errors. Short munfasil *is* separable on r, but every hit that stays below the professional minimum (Husary 67:7 is already r = 1.55) is already flagged by the live judge; a looser cap would false-flag professionals and would also fight the qasr (2-count) setting. No madd head shipped. Official `res-cur` still has no madd flags; `res-fbmed` / sites-app already cover the safe munfasil cases.
+
+4. **Wrong-word adapter.** No new permissive word-level data. Scores stay at the phase 9/10 figures.
+
+### Measured versus phase 10
+
+| set | phase 10 | phase 11 (best *safe* candidate) | shipped? |
+| --- | --- | --- | --- |
+| ghunna test | **17/21**, FA 2/67 | 17/21, FA 2/67 | no (no gain) |
+| ikhfa test | **33/54**, FA 0/34 | 32/54 with the retrained cap (worse) | no |
+| qalqala test | **22/31**, FA 0/57 | 22/31, FA 0/57 (qdat-only retry) | no |
+| qalqala test, café 10 dB | 16/31, FA 0/57 | 16/31, FA 0/57 | no |
+| clean professional | 0 new FA on shipped p10 heads | uncapped / looser caps add FAs; safe retrains add 0 | no change |
+| madd / munfasil | no new head | no safe gain | no |
+| wrong-word (mini / café / street / held-out / held-out café) | 88.6 / 82.9 / 85.7 / 82.9 / 85.7 | unchanged | no |
+
+Reproduce the experiments with `tools/bench/py/train-phase11-heads.py` and `tools/bench/py/train-phase11-qalqala.py` (they write work-dir JSON; they do not overwrite `src/tajwid-heads.json`).
