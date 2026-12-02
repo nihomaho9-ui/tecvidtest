@@ -1,5 +1,5 @@
-import { createOmitV2, omitV2Enabled, type OmitV2, type V2Kind } from "./omit-v2";
-import { ortThreads, syncCoi } from "./threads";
+import { createOmitV2, omitV2Enabled, setOmitV2Enabled, type OmitV2, type V2Kind } from "./omit-v2";
+import { mtWanted, ortThreads, setMtWanted, syncCoi } from "./threads";
 import "./tartil.css";
 import { createTajwid } from "./tajwid";
 import { LANGS, applyI18n, getLang, isRtl, onLang, setLang, surahName, surahNameAr, t, type Lang } from "./i18n";
@@ -212,9 +212,11 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
           <div class="t-row"><span class="t-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h2M7 8v8M11 5v14M15 8v8M19 11v2"/></svg></span><span class="t-lbl"><span data-i18n="madd"></span><small class="t-madd-only"></small></span><div class="t-seg" data-set="madd"><button type="button" data-v="4" aria-pressed="false" data-i18n-aria="madd.4" data-i18n-title="madd.4">4–5</button><button type="button" data-v="2" aria-pressed="false" data-i18n-aria="madd.2" data-i18n-title="madd.2">2</button></div></div>
           <button type="button" class="t-row t-microw" aria-haspopup="dialog" hidden><span class="t-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><span class="t-lbl" data-i18n="mic"></span><span class="t-val"><span class="t-micval"></span><svg class="t-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
         </div>
-        <div class="t-sec" data-i18n="set.secHifz"></div>
+          <div class="t-row"><span class="t-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/><circle cx="12" cy="12" r="9"/></svg></span><span class="t-lbl"><span data-i18n="v2"></span><small data-i18n="v2.sub"></small></span><button type="button" class="t-switch t-v2sw" role="switch" aria-checked="false" data-i18n-aria="v2"></button></div>
+          <div class="t-row"><span class="t-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h4v12H4zM10 10h4v8h-4zM16 3h4v17h-4z"/></svg></span><span class="t-lbl"><span data-i18n="mt"></span><small data-i18n="mt.sub"></small></span><button type="button" class="t-switch t-mtsw" role="switch" aria-checked="false" data-i18n-aria="mt"></button></div>
+                <div class="t-sec" data-i18n="set.secHifz"></div>
         <div class="t-card">
-          <div class="t-row"><span class="t-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M8 7a3 3 0 0 0-3 3 3 3 0 0 0 0 4 3 3 0 0 0 3 3M16 7a3 3 0 0 1 3 3 3 3 0 0 1 0 4 3 3 0 0 1-3 3M8 7a2 2 0 0 1 4-1M16 7a2 2 0 0 0-4-1"/></svg></span><span class="t-lbl"><span data-i18n="hifz"></span><small data-i18n="hifz.sub"></small></span><button type="button" class="t-switch" role="switch" aria-checked="false" data-i18n-aria="hifz"></button></div>
+          <div class="t-row"><span class="t-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M8 7a3 3 0 0 0-3 3 3 3 0 0 0 0 4 3 3 0 0 0 3 3M16 7a3 3 0 0 1 3 3 3 3 0 0 1 0 4 3 3 0 0 1-3 3M8 7a2 2 0 0 1 4-1M16 7a2 2 0 0 0-4-1"/></svg></span><span class="t-lbl"><span data-i18n="hifz"></span><small data-i18n="hifz.sub"></small></span><button type="button" class="t-switch t-hifzsw" role="switch" aria-checked="false" data-i18n-aria="hifz"></button></div>
           <div class="t-row"><span class="t-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l7 6-7 6zM13 6l7 6-7 6z"/></svg></span><span class="t-lbl" data-i18n="speed"></span><div class="t-seg" data-set="speed"><button type="button" data-v="orta" aria-pressed="false" data-i18n="speed.orta"></button><button type="button" data-v="tez" aria-pressed="false" data-i18n="speed.tez"></button></div></div>
           <div class="t-row"><span class="t-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1.2-1-1.4-1-2.4 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4-4-7.5-9-7.5z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="14.5" cy="7.5" r="1"/></svg></span><span class="t-lbl" data-i18n="theme"></span><div class="t-seg t-swatches" data-set="theme"><button type="button" data-v="cream" aria-pressed="false" data-i18n-aria="theme.cream" data-i18n-title="theme.cream"></button><button type="button" data-v="white" aria-pressed="false" data-i18n-aria="theme.white" data-i18n-title="theme.white"></button><button type="button" data-v="black" aria-pressed="false" data-i18n-aria="theme.black" data-i18n-title="theme.black"></button></div></div>
         </div>
@@ -878,7 +880,7 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
     }
   }
   applyMunfasil(munfasil);
-  const hifzSwitch = need<HTMLButtonElement>(".t-switch");
+  const hifzSwitch = need<HTMLButtonElement>(".t-hifzsw");
   hifzSwitch.addEventListener("click", () => applyHifz(!hifz));
   function applyHifz(on: boolean): void {
     hifz = on;
@@ -892,6 +894,25 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
     }
   }
   applyHifz(hifz);
+  const v2Switch = need<HTMLButtonElement>(".t-v2sw");
+  const mtSwitch = need<HTMLButtonElement>(".t-mtsw");
+  const applyV2 = (on: boolean) => {
+    setOmitV2Enabled(on);
+    v2Switch.setAttribute("aria-checked", on ? "true" : "false");
+    if (on) startOmitV2();
+  };
+  const applyMt = (on: boolean) => {
+    const was = mtWanted();
+    setMtWanted(on);
+    mtSwitch.setAttribute("aria-checked", on ? "true" : "false");
+    if (on !== was) {
+      void navigator.serviceWorker?.ready.then((r) => syncCoi(r.active)).catch(() => undefined);
+    }
+  };
+  v2Switch.addEventListener("click", () => applyV2(!omitV2Enabled()));
+  mtSwitch.addEventListener("click", () => applyMt(!mtWanted()));
+  v2Switch.setAttribute("aria-checked", omitV2Enabled() ? "true" : "false");
+  mtSwitch.setAttribute("aria-checked", mtWanted() ? "true" : "false");
   setSheet.addEventListener("click", (e) => {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>(".t-seg button");
     const group = btn?.closest<HTMLElement>(".t-seg")?.dataset.set;

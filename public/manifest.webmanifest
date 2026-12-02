@@ -32,5 +32,19 @@
   "categories": [
     "education",
     "books"
+  ],
+  "shortcuts": [
+    {
+      "name": "Oxumağa başla",
+      "short_name": "Oxu",
+      "description": "Mushafı açın və oxumağa başlayın.",
+      "url": "./",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
   ]
 }

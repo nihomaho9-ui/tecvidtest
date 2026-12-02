@@ -24,14 +24,21 @@ const FILES = {
   ref: ["tilawa-v2/ref-v3.json", "e99a307aec4fd5d5d5bf8f3ad0d9dcb7f6f92c92f3e98c56a0ece874482d1c37"],
 } as const;
 
+const V2KEY = "tecvid.v2";
+
 export function omitV2Enabled(): boolean {
   try {
     const q = new URLSearchParams(location.search).get("v2");
-    if (q === "1" || q === "0") localStorage.setItem("tecvid.v2", q);
-    return localStorage.getItem("tecvid.v2") === "1";
+    if (q === "1" || q === "0") localStorage.setItem(V2KEY, q);
+    return localStorage.getItem(V2KEY) === "1";
   } catch {
     return false;
   }
+}
+
+/** Persist the second-opinion toggle (settings UI). Query ?v2=1|0 still wins on the next load. */
+export function setOmitV2Enabled(on: boolean): void {
+  try { localStorage.setItem(V2KEY, on ? "1" : "0"); } catch { /* quota */ }
 }
 
 async function hex(buf: ArrayBuffer): Promise<string> {
