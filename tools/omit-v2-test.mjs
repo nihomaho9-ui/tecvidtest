@@ -33,6 +33,6 @@ for (const k of Object.keys(KIND)) {
 const clean = cases.filter((c) => c.kind === 'clean' || c.kind === 'restart').slice(0, 8); let fp = 0;
 for (const c of clean) fp += (await run(c)).filter(([, , , k]) => k !== 'possible_repetition' || c.kind === 'clean').length;
 console.log(`omit-v2: flagged at the word: omissions ${hits.omit}/6, wrong words ${hits.sub}/6, repeats ${hits.rep}/6; ${fp} flags on ${clean.length} clean/restarted takes`);
-assert.ok(hits.omit >= 3 && hits.sub >= 2 && hits.rep >= 2, 'catches errors'); assert.equal(fp, 0, 'no flags on clean takes');
+assert.ok(hits.omit >= 3 && hits.sub >= 3 && hits.rep >= 2, 'catches errors'); assert.equal(fp, 0, 'no flags on clean takes'); // wrong words were 2/6 before the GOP check (phase 6)
 assert.ok(Array.isArray(v2.unsure()), 'unsure() lists the uncertain wrong words of the last take');
 console.log('omit-v2 tests ok');
