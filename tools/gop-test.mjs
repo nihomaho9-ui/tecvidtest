@@ -1,9 +1,9 @@
 // node tools/gop-test.mjs — src/gop.ts against real Tilawa v2 lite posteriors saved by the bench (worker-v2.mjs with
-// LPDIR) and the offline reference scorer (bench gop.py). Skipped when the bench data is missing.
+// LPDIR) and the offline reference scorer (bench gop.py). Skipped when the bench data or public/tilawa-v2/ref-v3.json is missing.
 import fs from 'node:fs'; import assert from 'node:assert/strict';
 const REPO = new URL('..', import.meta.url).pathname; const RB = process.env.RB || '/workspace/bench-data/rb';
 const SET = process.env.GOPSET || 'p6cur'; const REF = process.env.GOPREF || '/workspace/bench-data/gop/cur.jsonl';
-if (!fs.existsSync(`${RB}/lp/${SET}`) || !fs.existsSync(REF)) { console.log('gop test skipped (no bench posteriors)'); process.exit(0); }
+if (!fs.existsSync(`${RB}/lp/${SET}`) || !fs.existsSync(REF) || !fs.existsSync(REPO + 'public/tilawa-v2/ref-v3.json')) { console.log('gop test skipped (no bench posteriors or reference)'); process.exit(0); }
 const { align, wordGop, wordIds, gopFlags, GOP_SYMS, GOP_TH } = await import(REPO + 'src/gop.ts');
 assert.equal(GOP_SYMS.length, 37);
 assert.equal(GOP_TH, 0, 'phase 9: threshold 0 once windows use main-engine times');
