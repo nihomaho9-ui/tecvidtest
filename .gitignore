@@ -1,5 +1,5 @@
 node_modules
-dist
+/dist
 public/quran.json
 lab/letter-gop/node_modules
 
