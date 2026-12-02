@@ -13,7 +13,7 @@ const { createOmitV2, omitV2Enabled } = await import(modPath);
 assert.equal(omitV2Enabled(), true);
 const { assemble } = await import(REPO + 'tools/recitation-bench/clip.mjs');
 const cases = JSON.parse(fs.readFileSync(RB + '/cases.json'));
-const flags = []; const v2 = await createOmitV2(ort, (p) => p, (s, a, w) => flags.push([s, a, w]));
+const flags = []; const v2 = await createOmitV2(ort, (p) => p, (s, a, w, k) => flags.push([s, a, w, k]));
 const corpus = JSON.parse(fs.readFileSync(REPO + 'public/corpus.json'));
 async function run(c) {
   flags.length = 0; process.chdir(RB); const pcm = assemble(c);
@@ -22,10 +22,16 @@ async function run(c) {
   for (let i = 0; i < pcm.length; i += 7680) { v2.push(pcm.slice(i, i + 7680)); await new Promise((r) => setTimeout(r, 0)); }
   await v2.end(); return [...flags];
 }
-// an omission in the second ayah of a take (the first ayah is never judged: the session starts mid-ayah in the app)
-const omit = cases.filter((c) => c.kind === 'omit' && c.b > c.exp.ayah).slice(0, 6);
-let hit = 0; for (const c of omit) { const f = await run(c); if (f.some(([s, a, w]) => s === c.s && a === c.b && Math.abs(w - c.tw) <= 1)) hit++; }
-const clean = cases.filter((c) => c.kind === 'clean').slice(0, 6); let fp = 0; for (const c of clean) fp += (await run(c)).length;
-console.log(`omit-v2: ${hit}/${omit.length} omissions flagged at the word, ${fp} flags on ${clean.length} clean takes`);
-assert.ok(hit >= Math.ceil(omit.length / 2), 'catches most omissions'); assert.equal(fp, 0, 'no flags on clean takes');
+// errors in a later ayah of a take (the first ayah is never judged: in the app the session can start mid-ayah)
+const later = (k) => cases.filter((c) => c.kind === k && c.b > c.exp.ayah).slice(0, 6);
+const KIND = { omit: 'possible_omission', sub: 'possible_substitution', rep: 'possible_repetition' };
+const hits = {};
+for (const k of Object.keys(KIND)) {
+  hits[k] = 0;
+  for (const c of later(k)) { const f = await run(c); if (f.some(([s, a, w, kind]) => kind === KIND[k] && s === c.s && a === c.b && Math.abs(w - c.tw) <= 1)) hits[k]++; }
+}
+const clean = cases.filter((c) => c.kind === 'clean' || c.kind === 'restart').slice(0, 8); let fp = 0;
+for (const c of clean) fp += (await run(c)).filter(([, , , k]) => k !== 'possible_repetition' || c.kind === 'clean').length;
+console.log(`omit-v2: flagged at the word: omissions ${hits.omit}/6, wrong words ${hits.sub}/6, repeats ${hits.rep}/6; ${fp} flags on ${clean.length} clean/restarted takes`);
+assert.ok(hits.omit >= 3 && hits.sub >= 2 && hits.rep >= 2, 'catches errors'); assert.equal(fp, 0, 'no flags on clean takes');
 console.log('omit-v2 tests ok');

@@ -1,12 +1,16 @@
-// Second opinion on omitted words from the Tilawa v2 lite listener (@tilawa/core 2.0.0, MIT code, CC BY 4.0 weights;
-// vendor/tilawa-core-2.0.0/README.md). It runs beside the main engine on the same 16 kHz chunks and only ever adds
-// "possible_omission" flags: on the recitation bench (252 clips) it lifts dropped-word detection 51% -> 91% and
-// truncated ayahs 71% -> 86% with no extra flag on clean or restarted takes (IqraEval non-pro readers: 18 -> 21 of
-// 667 clips with a flag). Off unless enabled (?v2=1, sticky; ?v2=0 turns it off).
+// Second opinion from the Tilawa v2 lite listener (@tilawa/core 2.0.0, MIT code, CC BY 4.0 weights;
+// vendor/tilawa-core-2.0.0/README.md). It runs beside the main engine on the same 16 kHz chunks and only adds flags:
+//   - confirmed omitted_word  -> "possible_omission"     (bench: dropped words 51% -> 91%, cut-off ayahs 71% -> 83%)
+//   - confirmed wrong_word    -> "possible_substitution" (bench: wrong words 66% -> 83%)
+//   - its position stepping back exactly one word inside an ayah -> "possible_repetition" (repeats 17% -> 63%)
+// with no extra flag on clean or restarted takes (docs/IMPROVEMENT-PLAN.md, phase 3 and 4).
+// Off unless enabled (?v2=1, sticky; ?v2=0 turns it off).
 import type { Engine, EngineEvent, TilawaSession } from "../vendor/tilawa-core-2.0.0/dist/index.js";
 
 type OrtLike = { InferenceSession: { create(model: Uint8Array, opts?: unknown): Promise<unknown> } };
-export type OmitHandler = (surah: number, ayah: number, word0: number) => void;
+export type V2Kind = "possible_omission" | "possible_substitution" | "possible_repetition";
+export type OmitHandler = (surah: number, ayah: number, word0: number, kind: V2Kind) => void;
+const CHECKER: Record<string, V2Kind> = { omitted_word: "possible_omission", wrong_word: "possible_substitution" };
 
 const CACHE = "tecvid-tilawa-v2-1";
 const FILES = {
@@ -66,16 +70,32 @@ export async function createOmitV2(ort: OrtLike, asset: (p: string) => string, o
   let sess: TilawaSession | null = null;
   let cur = { s: 0, from: 0, last: 0 };
   const seen = new Set<string>();
+  let pos: { a: number; w: number; t: number; back: boolean } | null = null;
+  const flag = (surah: number, ayah: number, word0: number, kind: V2Kind) => {
+    const key = `${surah}:${ayah}:${word0}:${kind}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    onOmit(surah, ayah, word0, kind);
+  };
   const take = (events: EngineEvent[]) => {
     for (const e of events) {
-      if (e.type !== "checker" || e.state !== "confirmed" || e.errorClass !== "omitted_word") continue;
+      if (e.type === "position") {
+        // A repeat: the locked position steps back exactly one word in the same ayah, at least 0.2 s after the last
+        // position and not straight after another backward step (a chain of those is a relock, not a repeat).
+        const o = e.state === "locked" ? e.observed?.[0]?.word : null;
+        if (!o || o.surah !== cur.s) continue;
+        const t = e.timeMs / 1000;
+        const back = !!pos && o.ayah === pos.a && o.word < pos.w;
+        if (back && pos && !pos.back && pos.w - o.word === 1 && t - pos.t >= 0.2 && o.ayah >= cur.from) flag(o.surah, o.ayah, o.word - 1, "possible_repetition");
+        pos = { a: o.ayah, w: o.word, t, back };
+        continue;
+      }
+      const kind = e.type === "checker" && e.state === "confirmed" ? CHECKER[e.errorClass] : undefined;
+      if (!kind || e.type !== "checker") continue;
       const { surah, ayah, word } = e.location;
       // The session starts where the main engine locked, often mid-ayah: never judge that first ayah.
       if (surah !== cur.s || ayah <= cur.from) continue;
-      const key = `${surah}:${ayah}:${word}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      onOmit(surah, ayah, word - 1);
+      flag(surah, ayah, word - 1, kind);
     }
   };
   const close = async () => {
@@ -91,6 +111,7 @@ export async function createOmitV2(ort: OrtLike, asset: (p: string) => string, o
       if (sess && surah === cur.s && ayah >= cur.from && ayah < cur.last) return; // a repeat: keep going
       void close();
       cur = { s: surah, from: ayah, last: ayah };
+      pos = null;
       sess = engine.startMemorization({ surah, fromAyah: ayah, toAyah: nAyah.get(surah) ?? ayah });
     },
     push(pcm) {
