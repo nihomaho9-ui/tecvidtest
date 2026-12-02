@@ -46,5 +46,13 @@
         }
       ]
     }
-  ]
+  ],
+  "related_applications": [
+    {
+      "platform": "play",
+      "id": "online.mushafuk.quran",
+      "url": "https://play.google.com/store/apps/details?id=online.mushafuk.quran"
+    }
+  ],
+  "prefer_related_applications": false
 }

@@ -324,3 +324,20 @@ to 48.6% and added a false flag. RNNoise was only smoked on 5 clips.
   useful later for training a small model, not for a CPU-only change today.
 - Quran-Lab MFA Hafs (Apache-2.0): forced alignment only, not a live checker. Other Quran-Lab models stay NPL.
 - Silero VAD, enabling v2 by default (an extra 33 MB download), WebGPU (still broken in ort-web 1.31.1).
+
+## Phase 8 (2 Dec 2026): streaks, daily goal, heatmap, on-page tajwid captions (branch `grokbot/phase8`)
+
+Stacked on phase 7. No new recognition model. Both features stay on the device.
+
+**Kept: streak, daily goal and 17-week heatmap.** The app already counted today's and this week's ayahs in `tartil.week` / `tartil.day`, but it only kept 7 days and had no streak or goal. The week map now keeps 120 days. A streak is consecutive days with at least one recited ayah (if today is still empty, yesterday still counts). The daily goal is 3 / 5 / 10 / 20 ayahs (default 5). The home screen shows the streak, a goal bar and a Monday-first heatmap. Settings still show the today/week pills, plus the streak. `tools/progress-test.mjs` pins the date arithmetic.
+
+Latin under-word letters were tried and then removed at the owner's request. Tanzil's `en.transliteration` file was never used (it is non-commercial only).
+
+**Kept: plain-language tajwid captions on the mushaf.** The review card already had full sentences from the existing judge (`tj.madd`, `tj.ghunna`, …). Flagged words now also show the short label already in the UI language (`tj.label.*`) under the word, and the full sentence on the `title` tooltip. No QML or NPL model is involved.
+
+**Play listing readiness (`online.mushafuk.quran`, closed test), read-only check:**
+- Digital Asset Links are live at `https://quran.mushafuk.online/.well-known/assetlinks.json` (also in `public/.well-known/`). Package `online.mushafuk.quran`, two SHA-256 fingerprints. Google's DAL API returns both statements (checked 2 Dec 2026).
+- The web manifest is a standalone PWA with 192 / 512 / maskable icons, `start_url` and `scope`. Phase 7 added a home-screen shortcut; this branch adds `related_applications` for the Play package and `prefer_related_applications: false`.
+- Privacy policy already covers the Android / Play app (quran.mushafuk.online/privacy/), last updated 24 November 2026, contact nibrascode@gmail.com. No account, no analytics, audio stays on the device.
+- This repo is not the Play package's Android project. `mushafuk-app` is a different app (`com.nibras.mushafuk`, Capacitor 7). The closed-test Tasheeh listing is a TWA/PWA wrapper of this site; its signing certs are the two fingerprints above, not the Mushafuk upload cert in that other repo.
+- Still needed before a production listing (store-side, not this branch): Play screenshots and a short description, a completed content-rating questionnaire, a production track (the closed test can stay), and a check that the TWA declares `RECORD_AUDIO` and the same asset-link fingerprints as the store app-signing cert. The live manifest on GitHub Pages will only pick up the new shortcut and `related_applications` after a deploy of these branches.
