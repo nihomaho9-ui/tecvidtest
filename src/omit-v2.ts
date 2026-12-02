@@ -3,6 +3,8 @@
 //   - confirmed omitted_word  -> "possible_omission"     (bench: dropped words 51% -> 91%, cut-off ayahs 71% -> 83%)
 //   - confirmed wrong_word    -> "possible_substitution" (bench: wrong words 66% -> 83%)
 //   - its position stepping back exactly one word inside an ayah -> "possible_repetition" (repeats 17% -> 63%)
+//   - an *uncertain* wrong_word, kept for the end of the take: unsure() lists them, and main.ts flags those where the
+//     main engine's own final verdict for the word is "wrong" too (wrong words, street noise 63% -> 80%)
 // with no extra flag on clean or restarted takes (docs/IMPROVEMENT-PLAN.md, phase 3 and 4).
 // Off unless enabled (?v2=1, sticky; ?v2=0 turns it off).
 import type { Engine, EngineEvent, TilawaSession } from "../vendor/tilawa-core-2.0.0/dist/index.js";
@@ -52,6 +54,8 @@ export interface OmitV2 {
   follow(surah: number, ayah: number): void;
   push(pcm16k: Float32Array): void;
   end(): Promise<void>;
+  /** Words v2 suspected as wrong but left uncertain this take (cleared when the next take starts). */
+  unsure(): { surah: number; ayah: number; word0: number }[];
 }
 
 export async function createOmitV2(ort: OrtLike, asset: (p: string) => string, onOmit: OmitHandler): Promise<OmitV2> {
@@ -71,6 +75,8 @@ export async function createOmitV2(ort: OrtLike, asset: (p: string) => string, o
   let cur = { s: 0, from: 0, last: 0 };
   const seen = new Set<string>();
   let pos: { a: number; w: number; t: number; back: boolean } | null = null;
+  let ended = false;
+  const last = new Map<string, { state: string; surah: number; ayah: number; word0: number; wrong: boolean }>();
   const flag = (surah: number, ayah: number, word0: number, kind: V2Kind) => {
     const key = `${surah}:${ayah}:${word0}:${kind}`;
     if (seen.has(key)) return;
@@ -89,6 +95,9 @@ export async function createOmitV2(ort: OrtLike, asset: (p: string) => string, o
         if (back && pos && !pos.back && pos.w - o.word === 1 && t - pos.t >= 0.2 && o.ayah >= cur.from) flag(o.surah, o.ayah, o.word - 1, "possible_repetition");
         pos = { a: o.ayah, w: o.word, t, back };
         continue;
+      }
+      if (e.type === "checker" && e.location.surah === cur.s && e.location.ayah > cur.from) {
+        last.set(e.id, { state: e.state, surah: e.location.surah, ayah: e.location.ayah, word0: e.location.word - 1, wrong: e.errorClass === "wrong_word" });
       }
       const kind = e.type === "checker" && e.state === "confirmed" ? CHECKER[e.errorClass] : undefined;
       if (!kind || e.type !== "checker") continue;
@@ -110,6 +119,7 @@ export async function createOmitV2(ort: OrtLike, asset: (p: string) => string, o
       if (sess && surah === cur.s && ayah >= cur.last && ayah <= cur.last + 2) { cur.last = ayah; return; }
       if (sess && surah === cur.s && ayah >= cur.from && ayah < cur.last) return; // a repeat: keep going
       void close();
+      if (ended) { last.clear(); ended = false; }
       cur = { s: surah, from: ayah, last: ayah };
       pos = null;
       sess = engine.startMemorization({ surah, fromAyah: ayah, toAyah: nAyah.get(surah) ?? ayah });
@@ -119,6 +129,7 @@ export async function createOmitV2(ort: OrtLike, asset: (p: string) => string, o
       if (!s) return;
       s.pushAudio(pcm, 16000).then(take, () => { if (sess === s) sess = null; });
     },
-    end: close,
+    end: async () => { await close(); ended = true; },
+    unsure: () => [...last.values()].filter((x) => x.wrong && x.state === "uncertain").map(({ surah, ayah, word0 }) => ({ surah, ayah, word0 })),
   };
 }

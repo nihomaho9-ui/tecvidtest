@@ -168,3 +168,57 @@ before turning v2 on by default.
   - Abdou/quran-asr-small: MIT, but trained partly on CC BY-NC data.
 
 Mirrors such as michkat-tilawa-v1 and zikrhub-recitation-tilawa are copies of Tilawa v1 assets.
+
+## Phase 5 (Dec 2026): ensembling the two engines (branch `grokbot/phase5`)
+
+`worker-v2.mjs` now also saves v2 checker events that did not end up `confirmed` (`cands`, with state and confidence).
+`tools/recitation-bench/ensu.cjs` replays rules over them against the app's last word verdicts. These verdicts are the
+same `zipformer.verdicts()` that `main.ts` reads.
+
+**Kept: two-engine agreement on wrong words.** At the end of a take, flag a v2 `wrong_word` that stayed `uncertain`
+when the app's own final verdict for that word is `wrong` too. Neither engine was sure alone; together they agree. The
+v2 list comes from `omitV2.unsure()` and the check runs in `stopMic`. SW is now v38.
+
+Wrong-word detection %. False flags on clean and restarted takes, and extra flags in error clips, are unchanged on
+every set:
+
+| set | phase 4 | + agreement rule |
+|---|---|---|
+| mini | 82.9 | **85.7** |
+| mini café 10 dB | 68.6 | **71.4** |
+| mini street 5 dB | 62.9 | **80.0** |
+| held-out | 77.1 | 77.1 |
+| held-out café | 65.7 | **80.0** |
+
+Omissions, repeats, cut-off ayahs, skips and order are unchanged.
+
+A looser variant also accepted an app verdict of `unsure`. It caught more (street 85.7%), but it put 2 false flags on
+clean held-out café takes and 1 extra flag elsewhere, so it was dropped. Note that this choice was made after seeing
+held-out café, so that set is no longer fully untouched for this rule.
+
+**Tried and dropped:**
+
+- **Uncertain v2 omissions, same agreement rule.** They put an omission into the next ayah on café takes (1 mini,
+  1 held-out), a new false flag. Uncertain v2 omissions also occur on clean takes (3 on mini) where the app says `ok`.
+- **Restart veto.** Drop an app flag inside a restart seen in the v2 trace (a jump back by ≥2 words, within 4 s). It
+  removed 1–2 restart false flags (street 3 → 2, held-out café 2 → 1), but it also removed a true wrong-word hit on mini
+  clean and mini street. That is a trade, not a gain.
+- **obadx/recitation-segmenter-v2** (MIT): a 2.3 GB wav2vec2 checkpoint, too big for a phone. Not run.
+- **mrmuminov/quran-fastconformer-ctc-ar** (CC BY 4.0, 174 MB int8, fully diacritized output; numpy NeMo-style mel in
+  `tools/bench/fastconformer/fc.py`). Too big to ship, and its card says not to use it to judge students. It was used
+  offline to re-read the 12 IqraEval learner clips where v2 adds a flag. About 6 of the 12 v2 flags look like real
+  learner errors:
+  - a dropped فَإِذَا;
+  - a dropped مِّن;
+  - بِزِينَةِ read for بِزِينَةٍ;
+  - no idgham in مَّعَهُمْ;
+  - a garbled عنه;
+  - سَأَلَهَ read for سَأَلَهَا.
+
+  Two more are stutters on the first word, and about 4 look false (ءَأَنتُمْ, شَىْءٍ, وَلِتَصْغَىٰٓ, إِن). So the
+  IqraEval risk noted in phase 4 is roughly half real errors.
+- Not tried:
+  - Text-constrained beam search and forced alignment: both engines already align against the known ayah.
+  - Per-ayah thresholds: no per-ayah labelled data.
+  - mostafanewir70 (241 MB) and ayata (122 MB) as cross-checks: too big to ship, and fastconformer already covers the
+    offline arbiter role.
