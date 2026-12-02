@@ -484,3 +484,67 @@ Professionals (EveryAyah in `rb/audio`) were used only as a false-flag check, ne
 | wrong-word (mini / café / street / held-out / held-out café) | 88.6 / 82.9 / 85.7 / 82.9 / 85.7 | unchanged | no |
 
 Reproduce the experiments with `tools/bench/py/train-phase11-heads.py` and `tools/bench/py/train-phase11-qalqala.py` (they write work-dir JSON; they do not overwrite `src/tajwid-heads.json`).
+
+## Phase 12 (2 Dec 2026): long training with synthesized word errors (branch `grokbot/phase12`)
+
+Local branch from phase 11 (itself from phase 10). Not pushed. Permissive word-level learner-error audio still does not exist, so errors were synthesized from verified CC0/CC BY/Apache recitation audio: word substitutions (splices from a *different* word text), omissions, truncations, repetitions, plus light synthetic noise and reverb. A nasal band-stop (duration kept) was used only to try to retrain the ghunna/ikhfa heads. Shortened-madd time-stretch was implemented in the runner but not used in a shipped model.
+
+A linear word head, thresholded to 0 false flags on real clean and restart interiors, had 0 synth recall and no live gain. A tiny ReLU–logistic MLP on the same five GOP features, selected only by synth recall at that same 0-FA threshold and then evaluated once on the real benches, did transfer. It is shipped as `src/word-head.json` (~1.8 KB). Phase-10 ghunna/ikhfa weights in `src/tajwid-heads.json` are unchanged.
+
+### Data and licences
+
+**Used for training (audio not shipped):**
+
+- [obadx/qdat_bench](https://huggingface.co/datasets/obadx/qdat_bench) (Apache-2.0), official *dev* split only (71 aligned clips of 5:109). The official test split was held out.
+- [Setya54/Surah_Ikhlas-Labeled_Dataset](https://huggingface.co/datasets/Setya54/Surah_Ikhlas-Labeled_Dataset) (CC BY 4.0, not gated): 1,495 aligned learner takes of 112:1–4 (1,500 wavs on disk; a few alignments were skipped). Learner 112 is training audio; professional 112 in the recitation bench was used only as a false-flag check.
+- Tilawa v2 lite (CC BY 4.0) GOP / log-probs as features only. The 24.7 MB encoder was not fine-tuned, and Quran-Lab Zipformer embeddings were not used.
+
+Alignments: 1,566 usable sources, 6,151 donor words. 45,000 scored synth clips (after a same-text-splice bug was fixed and those features discarded): substitutions required a different phoneme sequence, not merely a different `(s, a, w)` — Ikhlas reuses لم / الله across ayahs, and those splices would have been clean audio with a positive label.
+
+**Checked and not used:**
+
+- Common Voice Arabic (CC0) is no longer downloadable from Hugging Face as of October 2025 (moved to the Mozilla Data Collective; 17_0 / 11 / 16 / 22 were 401 or not found). Not used; the job was not blocked on it.
+- google/fleurs `ar_eg` (CC-BY-4.0) was an optional non-Quranic donor and was not downloaded.
+- AbrahimAli / dev-ahmedhany everyayah-wav, fawazahmed0/quran-audio (CC0 card, EveryAyah / qurancomplex origin): undocumented origins, not used.
+- dev-ahmedhany/quran-wbw-audio (CC0 card, Alafasy / bench speaker): not used.
+- tarteel-ai/tlog: CC BY 4.0, still gated.
+- IqraEval: NC. RetaSy/quranic_audio_dataset: licence unstated. zaibihassan/* and ashraf-ali/quran-data: mixed/unknown origins. muaalem-recitations-annotated: MIT card, expert-reciter / unclear vs QML. None of these were used.
+- DEMAND noise was not mixed into the shipped word head (synthetic pink-ish noise and a simple reverb were used instead).
+- No NC, NPL, or QML data or models.
+
+Professionals (EveryAyah in `rb/audio`, reciters alafasy, husary, minshawi, sudais) were never training audio. qdat *test* was never training audio.
+
+### Training
+
+CPU only (no CUDA). The checkpointed runner is `tools/bench/py/train-phase12-heads.py` (work dir `/workspace/phase12-data`). Wall time of the successful run was **6,287.5 s** (~1 h 45 min, 14:59:43–16:44:31 Asia/Riyadh / UTC+3) after a 3 minute source-alignment pass (14:54:15–14:57:17) whose cache was reused. An earlier same-text synth start was stopped and discarded. Source alignment: 1,577 listed, 1,566 usable. Synth scored 45,000 clips (~7.4 clips/s). Word-head training used 114,847 interior-word rows (29,876 positives) plus 4,948 real clean+restart interior words for the threshold. The extra MLP selection/eval after the main job took 63.9 s.
+
+Threshold protocol (not tuned on held-out error labels): score > max(score on real clean+restart interior words) + 1e-4. That guarantees 0 head flags on those words. Logistic regression at that bar had 0 synth recall (the linear score on real clean interiors sat above almost every synth positive). The 8-unit MLP reached 20.2% synth recall (sub 19.0%, omit 54.9%, trunc 9.8%, rep ~0.3%) and was evaluated once on the real benches.
+
+### Measured versus phase 10
+
+Wrong-word detection is official `score.mjs` protocol as reproduced by `tools/bench/py/eval-wrong-phase12.py`: agreement (`G_*`) OR GOP with TH=0 on main-engine times, OR the new head. Phase 10 is the no-head baseline (identical to phase 9). Restart clip counts are compared to that same baseline (they already include pre-existing agreement flags; they are higher than the brief “existing restart counts” in the phase-9 write-up).
+
+| set | phase 10 (sub) | phase 12 MLP (sub) | clean clips | restart clips (p10 → p12) | shipped? |
+| --- | --- | --- | --- | --- | --- |
+| mini | 31/35 (**88.6%**) | **32/35 (91.4%)** | 0 → 0 | 5 → 5 | yes |
+| café | 29/35 (**82.9%**) | 29/35 (82.9%); trunc 28/35 → **29/35** (80.0% → 82.9%) | 0 → 0 | 2 → 2 | yes |
+| street | 30/35 (**85.7%**) | 30/35 (85.7%) | 0 → 0 | 6 → 6 | yes |
+| held-out | 29/35 (**82.9%**) | **30/35 (85.7%)** | 0 → 0 | 5 → 5 | yes |
+| held-out café | 30/35 (**85.7%**) | **31/35 (88.6%)** | 0 → 0 | 6 → 6 | yes |
+
+omit / rep / skip / order were otherwise unchanged versus the phase-10 baseline on these sets.
+
+| tajwid | phase 10 | phase 12 (best *safe* candidate) | shipped? |
+| --- | --- | --- | --- |
+| ghunna test | **17/21**, FA 2/67 | uncapped: 17/21 but 9/298 clean professional FAs and +1 new test-ok FA; capped: 15/21 (worse) and still 2 professional FAs | no |
+| ikhfa test | **33/54**, FA 0/34 | 30/54, FA 0/34, 0 new dev FA, 0/358 clean FA (safe but a regression) | no |
+| clean professional (shipped p10 heads) | 0 new FA | no new tajwid head | no change |
+
+Nasal-removed copies of ok dev sites (duration kept) were not enough to beat phase 10 at 0 clean FA. Most remaining misses still sit at or above the duration cap, as in phase 11.
+
+### Size and wiring
+
+`src/word-head.json` is 1,801 bytes (8×5 ReLU hidden, logistic output). Total added size is well under 5 MB. The live hook is in `src/omit-v2.ts`: after the existing GOP rule, `wordHeadFlags` may add a `possible_substitution` (deduped by word). Features are the same GOP values the app already computes; no extra PCM ring. `src/tajwid-heads.json` was not overwritten.
+
+Reproduce with `tools/bench/py/train-phase12-heads.py` and `tools/bench/py/train-phase12-word-mlp.py` (they write work-dir JSON under `/workspace/phase12-data`; they do not overwrite shipped weights by themselves). `tools/bench/py/eval-wrong-phase12.py` scores the real benches, optionally with a head.
+
