@@ -2,7 +2,7 @@ import fs from 'node:fs'; import {TARGETS,SUDAIS,RECITERS} from './set.mjs';
 const corpus=JSON.parse(fs.readFileSync((process.env.TARTIL_REPO||new URL('../..',import.meta.url).pathname.replace(/\/$/,''))+'/public/corpus.json','utf8'));
 export const W=(s,a)=>corpus.surahs[s-1].ayahs[a-1]?.w??null;
 export const nAyah=(s)=>corpus.surahs[s-1].ayahs.length;
-const segCache={}; export function seg(r,s,a){const k=r+s; segCache[k]??=JSON.parse(fs.readFileSync(`seg/${r}-${s}.json`)); const e=segCache[k].find(x=>x.verse_key===`${s}:${a}`); return e?.segments?.filter(x=>x.length>=4).map(x=>({pos:x[1]-1,st:x[2],en:x[3]}));}
+const segCache={}; export function seg(r,s,a){const k=r+s; segCache[k]??=JSON.parse(fs.readFileSync(`seg/${r}-${s}.json`)); const e=segCache[k].find(x=>x.verse_key===`${s}:${a}`); return e?.segments?.filter(x=>x.length>=4).map(x=>({pos:Number(x[1])-1,st:Number(x[2]),en:Number(x[3])}));}
 export const has=(r,s,a)=>fs.existsSync(`audio/${r}-${s}-${a}.f32`);
 // deterministic rng
 let seed=7; const rnd=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;};
