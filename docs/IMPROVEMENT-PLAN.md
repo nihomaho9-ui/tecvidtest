@@ -548,3 +548,31 @@ Nasal-removed copies of ok dev sites (duration kept) were not enough to beat pha
 
 Reproduce with `tools/bench/py/train-phase12-heads.py` and `tools/bench/py/train-phase12-word-mlp.py` (they write work-dir JSON under `/workspace/phase12-data`; they do not overwrite shipped weights by themselves). `tools/bench/py/eval-wrong-phase12.py` scores the real benches, optionally with a head.
 
+## Phase 13 (2 Dec 2026): 95% wrong-word target (branch `grokbot/phase13`)
+
+Local branch from phase 12. Not pushed. The goal is ≥95% substitution detection on the official held-out set (ideally held-out café too) with 0 new false flags on clean takes. Thresholds and model selection were not tuned on held-out error labels.
+
+### Bench bug: Sudais substitutions were no-ops
+
+`tools/recitation-bench/cases.mjs` `seg()` kept EveryAyah segment `st`/`en` as strings on the Sudais files (`['0','1','200','1330']`; other reciters are numbers). Midpoint arithmetic in `clip.mjs` then *concatenated* those strings (`"1330"+"620"`), so every Sudais word slice was clamped to the same near-empty or near-full region. All 31 Sudais “sub” clips were almost identical to the matching clean take (same length, max |PCM| ≈ 0.03–0.08). The official Tilawa v2 log-probs for those clips were therefore almost clean, both engines scored them as OK, and they were uncatchable without false flags.
+
+`seg()` now coerces `pos`/`st`/`en` with `Number(...)`. The affected Sudais omit/sub/rep/trunc/restart log-probs in the local bench (`p6cur`, `p6cur_h`, `p6cafe`, `p6street`, `p6cafe_h`) were rescored from the repaired assemblies (café = DEMAND PCAFETER 10 dB, street = STRAFFIC 5 dB, same `front.mjs` mix). Clean professional audio was not changed. The phase-12 word head and tajwid heads were not retrained and were not tuned on held-out errors.
+
+### Versus the 95% target (phase-12 head, official protocol)
+
+| set | phase 12 | **phase 13 (Sudais splice fix + rescore)** | 95% line (34/35) | new false flags |
+| --- | --- | --- | --- | --- |
+| mini | 32/35 (91.4%) | **35/35 (100%)** | met | 0 |
+| café | 29/35 (82.9%) | **32/35 (91.4%)** | not yet (need 34) | 0 |
+| street | 30/35 (85.7%) | **33/35 (94.3%)** | 1 shy | 0 |
+| held-out | 30/35 (85.7%) | **33/35 (94.3%)** | 1 shy | 0 |
+| held-out café | 31/35 (88.6%) | **34/35 (97.1%)** | **met** | 0 |
+| clean clips | 0 | 0 | — | 0 |
+| restart clips | 5 / 2 / 6 / 5 / 6 | 5 / 2 / 6 / 5 / 6 (no increase) | — | 0 |
+
+omit also rose (e.g. mini/held 88.6–91.4% → 94.3%) because Sudais omissions used the same broken slices.
+
+Held-out café meets the 95% target. Held-out quiet is 33/35 = 94.3%, one clip short of 34/35. Remaining noisy misses on the mini/café/street side (not used to retune the head) are real, already-different splices: `alafasy-1-1-sub` (target ayah is the session start, which GOP leaves unscored), plus two mid-range GOP cases (`husary-1-2-sub` café p=0.73, `minshawi-36-10-sub` p=0.89–0.92 vs thr 0.93). A first-ayah policy change was not shipped because of false-flag risk on mid-ayah starts.
+
+`npm test` passed after regenerating the local GOP reference `cur.jsonl` against the rescored posteriors.
+
