@@ -32,5 +32,27 @@
   "categories": [
     "education",
     "books"
-  ]
+  ],
+  "shortcuts": [
+    {
+      "name": "Oxumağa başla",
+      "short_name": "Oxu",
+      "description": "Mushafı açın və oxumağa başlayın.",
+      "url": "./",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ],
+  "related_applications": [
+    {
+      "platform": "play",
+      "id": "online.mushafuk.quran",
+      "url": "https://play.google.com/store/apps/details?id=online.mushafuk.quran"
+    }
+  ],
+  "prefer_related_applications": false
 }
