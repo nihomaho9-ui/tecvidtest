@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 8099",
-    "build": "vite build"
+    "build": "vite build",
+    "test": "node tools/resample-test.mjs && node tools/recite-gate-test.mjs && node tools/tajwid-core-test.mjs && node tools/weak-spots-test.mjs && node tools/i18n-check.mjs"
   },
   "dependencies": {
     "@tilawa/core": "^0.4.0",

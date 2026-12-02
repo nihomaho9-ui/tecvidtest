@@ -2,6 +2,7 @@ import "./tartil.css";
 import { createTajwid } from "./tajwid";
 import { LANGS, applyI18n, getLang, isRtl, onLang, setLang, surahName, surahNameAr, t, type Lang } from "./i18n";
 import { canReveal, isNearbyAyah, isWrongMark, pickLocate, revealedIndices, wrongIndices, type GateVerdict, type SearchResult } from "./recite-gate";
+import { StreamResampler } from "./resample.js";
 import { exportJson, importJson, intensity, listSorted, loadSpots, noteMiss, noteOk, saveSpots, suggestions, toMisses, wordHeat, type WeakSpot } from "./weak-spots";
 
 let delayMin = 400;
@@ -2235,21 +2236,6 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
     }
   }
 
-  function resample(input: Float32Array, fromRate: number): Float32Array {
-    if (fromRate === 16000) return input;
-    const ratio = fromRate / 16000;
-    const outLen = Math.floor(input.length / ratio);
-    const out = new Float32Array(outLen);
-    for (let i = 0; i < outLen; i += 1) {
-      const x = i * ratio;
-      const i0 = Math.floor(x);
-      const i1 = Math.min(i0 + 1, input.length - 1);
-      const f = x - i0;
-      out[i] = (input[i0] ?? 0) * (1 - f) + (input[i1] ?? 0) * f;
-    }
-    return out;
-  }
-
   // The skip / look-alike checks align everything heard since their block start against the expected passage, and
   // setExpected keeps that block. At a surah change on the page the old surah's audio would be judged against the new
   // surah (113:1 and 114:1 open alike: clean 114 got a false substitution and two skipped ayahs), so start a new block
@@ -2915,11 +2901,13 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
       let fbX1 = 0;
       let fbY1 = 0;
       const hp = Math.exp((-2 * Math.PI * 80) / 16000);
+      // Stateful and band-limited (same filter as mic-worklet.js), so chunk edges neither click nor drop samples.
+      const fbRs = new StreamResampler(ctx.sampleRate, 16000);
       proc.onaudioprocess = (ev) => {
         if (!micOn) return;
         const raw = ev.inputBuffer.getChannelData(0);
         setLevel(raw);
-        const pcm = resample(raw, ctx.sampleRate);
+        const pcm = fbRs.process(raw);
         const shaped = new Float32Array(pcm.length);
         for (let i = 0; i < pcm.length; i += 1) {
           const y = hp * (fbY1 + pcm[i] - fbX1);
