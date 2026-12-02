@@ -1,8 +1,9 @@
 // Çətin tajwid check (madd, ghunna, ikhfa, qalqala, waqf) plus Sərt/Çətin letter-pronunciation GOP.
 // Duration rules use Husary's page reference (public/tj/<page>.json). Letter flags do not need it.
-import { CLASSES, ayahTokens, alignAyah, measure, judge, setEquivalence, errorVariant, siteLLR, tokenClass, qprobeScore, findStops, WAQF, type TjIssue , BAND_MODES } from "./tajwid-core.js";
+import { CLASSES, ayahTokens, alignAyah, measure, judge, setEquivalence, errorVariant, siteLLR, tokenClass, qprobeScore, findStops, WAQF, type TjIssue , BAND_MODES, HEAD_HOP, siteSignalFeats } from "./tajwid-core.js";
 import QPROBE from "./tajwid-qprobe.json";
 import QMID from "./tajwid-qmid.json";
+import HEADS from "./tajwid-heads.json";
 import THRESHOLDS_JSON from "./letter-gop-thresholds.json";
 // letter-gop.js imports @tilawa/core statically; loading it lazily (after the engine is loaded anyway) keeps the
 // engine out of the first-load chunk.
@@ -141,6 +142,26 @@ export function createTajwid(host: TajwidHost) {
   const encOk = new Uint8Array(RING);
   const loudRing = new Float32Array(RING); // per decoder frame: loudest fbank frame (mean log-mel) of its 4
   let fbPend: number[] = []; // fbank loudness not yet paired with a decoder frame (since the runner's last reset)
+  // 16 kHz PCM, one hop per decoder frame, filled from pushPcm in lockstep with accept(). Lazy: only when Çətin is fed audio.
+  let pcmRing: Float32Array | null = null;
+  let pcmOk: Uint8Array | null = null;
+  let pcmPend = new Float32Array(0);
+  const ensurePcm = (): void => {
+    if (!pcmRing) {
+      pcmRing = new Float32Array(RING * HEAD_HOP);
+      pcmOk = new Uint8Array(RING);
+    }
+  };
+  const pushPcm = (samples: ArrayLike<number>): void => {
+    if (!samples.length) return;
+    ensurePcm();
+    const next = new Float32Array(pcmPend.length + samples.length);
+    next.set(pcmPend);
+    if (samples instanceof Float32Array) next.set(samples, pcmPend.length);
+    else for (let i = 0; i < samples.length; i += 1) next[pcmPend.length + i] = samples[i];
+    const cap = RING * HEAD_HOP;
+    pcmPend = next.length > cap ? next.subarray(next.length - cap) : next;
+  };
   let waqf: Promise<string[][] | null> | null = null; // allowed-stop table: t[s-1][a-1] = "7j,15s"
   let frames = 0; // decoder frames seen since load (monotonic)
   let lastDrop = -1;
@@ -215,6 +236,7 @@ export function createTajwid(host: TajwidHost) {
       const reset = runner.reset.bind(runner);
       runner.reset = () => {
         fbPend = [];
+        pcmPend = new Float32Array(0);
         reset();
       };
     }
@@ -235,6 +257,13 @@ export function createTajwid(host: TajwidHost) {
         let m = -Infinity; // decoder frame t covers fbank frames 4t..4t+3
         for (const v of fbPend.splice(0, 4)) if (v > m) m = v;
         loudRing[slot] = m;
+        if (pcmRing && pcmOk && pcmPend.length >= HEAD_HOP) {
+          pcmRing.set(pcmPend.subarray(0, HEAD_HOP), slot * HEAD_HOP);
+          pcmPend = pcmPend.subarray(HEAD_HOP);
+          pcmOk[slot] = 1;
+        } else if (pcmOk) {
+          pcmOk[slot] = 0;
+        }
       }
       frames += n;
       return out;
@@ -310,7 +339,21 @@ export function createTajwid(host: TajwidHost) {
     const qprobe = enc && al ? (i: number): number => qprobeScore(enc, T, al.start[i], QPROBE as never) : undefined;
     const qmid = enc && al ? (i: number): number => qprobeScore(enc, T, al.start[i], QMID as never) : undefined;
     const issues: Note[] = [];
-    if (onTajwid && al && refAyah) issues.push(...judge(measure(al, at), refAyah, { llr, at, qprobe, qmid, munfasil, bandMode: BAND_MODES, refFallback: "med" }));
+    let ayahPcm: Float32Array | null = null;
+    if (al && pcmRing && pcmOk) {
+      let ok = true;
+      const buf = new Float32Array(T * HEAD_HOP);
+      for (let t = 0; t < T; t += 1) {
+        const slot = (begin + t) % RING;
+        if (!pcmOk[slot]) { ok = false; break; }
+        buf.set(pcmRing.subarray(slot * HEAD_HOP, (slot + 1) * HEAD_HOP), t * HEAD_HOP);
+      }
+      if (ok) ayahPcm = buf;
+    }
+    const sig = ayahPcm && al
+      ? (x: { i: number; r: number; emit: number }, rH: number | null) => siteSignalFeats(ayahPcm, al.start[x.i], x.r, rH, x.emit)
+      : undefined;
+    if (onTajwid && al && refAyah) issues.push(...judge(measure(al, at), refAyah, { llr, at, qprobe, qmid, munfasil, bandMode: BAND_MODES, refFallback: "med", heads: (HEADS as { heads: { ghunna: unknown; ikhfa: unknown } }).heads as never, sig }));
     const table = onTajwid && al ? await waqfTable() : null;
     if (onTajwid && al && table) {
       // wrong stop: a pause mid-ayah where no waqf mark (or Husary's own pause) allows one
@@ -573,6 +616,7 @@ export function createTajwid(host: TajwidHost) {
     dropped,
     heard,
     ayahDone,
+    pushPcm,
     paint,
     /** Redraw the chip and an open card in the current UI language. */
     relabel() {

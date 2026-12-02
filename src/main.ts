@@ -2884,6 +2884,7 @@ export function mountTartil(root: HTMLElement, opts?: { hash?: boolean }): () =>
       }
       const slice = pending.slice(0, chunkSize);
       omitV2?.push(slice);
+      tj.pushPcm(slice);
       if (pending.length > chunkSize * 2) tj.dropped();
       pending = pending.length > chunkSize * 2 ? pending.slice(pending.length - chunkSize) : pending.slice(chunkSize);
       feeding = true;

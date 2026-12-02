@@ -1,0 +1,66 @@
+{
+  "heads": {
+    "ghunna": {
+      "w": [
+        -2.425055,
+        -4.702986,
+        -18.047055,
+        -0.336757,
+        -0.708053,
+        -0.329985,
+        0.751464,
+        0.698298,
+        0.0
+      ],
+      "b": 5.782873,
+      "feats": [
+        "r",
+        "rr",
+        "emit",
+        "loud_mean",
+        "loud_std",
+        "loud_max",
+        "nasal",
+        "mid",
+        "nfr"
+      ],
+      "rmax": 1.55
+    },
+    "ikhfa": {
+      "w": [
+        -1.002108,
+        -1.943397,
+        -1.64359,
+        -0.256114,
+        -1.091078,
+        -0.06349,
+        -0.385594,
+        1.564478,
+        0.0
+      ],
+      "b": 1.023794,
+      "feats": [
+        "r",
+        "rr",
+        "emit",
+        "loud_mean",
+        "loud_std",
+        "loud_max",
+        "nasal",
+        "mid",
+        "nfr"
+      ],
+      "rmax": 1.3
+    }
+  },
+  "hop": 640,
+  "sr": 16000,
+  "nfr": 10,
+  "train_s": {
+    "ghunna": 0.009,
+    "ikhfa": 0.004
+  },
+  "wall_s": 0.96,
+  "data": "obadx/qdat_bench (Apache-2.0): 159 learners reciting 5:109, official dev/test split, plus the same clips mixed at caf\u00e9 10 dB. Labels are human (noon_moshaddadah_len==0, noon_mokhfah_len<2). No EveryAyah, tlog (gated), IqraEval (NC), zaibihassan (mixed/unknown recording origins), NPL or QML data was used to train.",
+  "held": "qalqala-end burst head: 0 recall, not shipped. Ghunna/ikhfa heads without a duration cap, or with a cap high enough to hit professional reciters, added clean false flags and were not shipped. tarteel-ai/tlog is CC BY 4.0 but gated. dev-ahmedhany/quran-wbw-audio is CC0 but one reciter (Alafasy), also a bench speaker; downloaded shards 7\u20139 (surahs 87\u2013114) were kept for audit, not used in the shipped weights."
+}
